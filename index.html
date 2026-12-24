@@ -2,7 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>逛本地图 × 逛展清单 · 双人融合版</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -172,13 +175,45 @@
       #right-panel { display: none !important; }
       .item-card { break-inside: avoid; box-shadow: none !important; margin-bottom: 8px; }
     }
+
+    /* Mobile safe-area & iOS Safari top/bottom bar clearance */
+    #app-shell {
+      height: 100vh;
+      height: 100dvh;
+    }
+    #app-header {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    #toast-box {
+      top: calc(4.25rem + env(safe-area-inset-top, 0px));
+    }
+    .modal-backdrop {
+      padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    }
+    @media (max-width: 767px) {
+      #app-header {
+        height: auto;
+        padding-top: max(env(safe-area-inset-top, 0px), 22px);
+        padding-bottom: 8px;
+        min-height: calc(3.5rem + max(env(safe-area-inset-top, 0px), 22px));
+      }
+      #toast-box {
+        top: calc(5.25rem + max(env(safe-area-inset-top, 0px), 22px));
+      }
+      #mobile-bottom-tabs {
+        height: auto;
+        padding-top: 6px;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);
+      }
+    }
   </style>
 </head>
 <body class="overflow-hidden">
   <div id="app-shell" class="flex flex-col h-screen w-full overflow-hidden">
 
     <!-- Top Header -->
-    <header class="no-print shrink-0 h-14 px-3 sm:px-5 flex items-center justify-between border-b" style="background: var(--bg-card); border-color: var(--border);">
+    <header id="app-header" class="no-print shrink-0 h-14 px-3 sm:px-5 flex items-center justify-between border-b" style="background: var(--bg-card); border-color: var(--border);">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white font-bold text-sm shadow-sm" style="background: var(--accent-teal);">
           逛
@@ -428,167 +463,207 @@
 
         <!-- Interactive SVG Canvas Viewport -->
         <div id="map-viewport" class="w-full h-full cursor-grab active:cursor-grabbing select-none flex items-center justify-center overflow-hidden">
-          <svg id="venue-svg" viewBox="0 0 1000 760" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+          <svg id="venue-svg" viewBox="0 0 1000 850" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
             <defs>
-              <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="110%">
-                <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1e293b" flood-opacity="0.08" />
+              <filter id="cardShadow" x="-8%" y="-8%" width="116%" height="116%">
+                <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1e293b" flood-opacity="0.09" />
               </filter>
+              <linearGradient id="cloverBg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#eaf7fc" />
+                <stop offset="100%" stop-color="#f2fbfe" />
+              </linearGradient>
             </defs>
 
             <g id="map-pan-zoom-layer">
-              <!-- Outer Road Labels -->
-              <text x="500" y="34" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" letter-spacing="4">崧 泽 大 道</text>
-              <text x="500" y="742" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" letter-spacing="4">盈 港 东 路</text>
-              <text x="36" y="385" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" writing-mode="tb" letter-spacing="6">诸光路</text>
-              <text x="964" y="385" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" writing-mode="tb" letter-spacing="6">涞港路</text>
-
-              <!-- Venue Outer Clover Outline -->
-              <rect x="68" y="54" width="864" height="660" rx="34" fill="#ffffff" fill-opacity="0.55" stroke="#dce3ec" stroke-width="2" stroke-dasharray="6 5" />
-
-              <!-- Plazas & Entrance Halls (Visual Reference Only) -->
-              <rect x="430" y="64" width="140" height="26" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
-              <text x="500" y="81" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">北广场</text>
-
-              <rect x="430" y="676" width="140" height="28" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
-              <text x="500" y="694" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">南广场</text>
-
-              <rect x="78" y="344" width="38" height="84" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
-              <text x="97" y="390" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b" writing-mode="tb">西登录厅</text>
-
-              <rect x="884" y="344" width="38" height="84" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
-              <text x="903" y="390" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b" writing-mode="tb">东登录厅</text>
-
-              <!-- Central Plaza -->
-              <polygon points="500,322 574,386 500,450 426,386" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
-              <text x="500" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="#64748b">中央广场</text>
-              <text x="500" y="399" text-anchor="middle" font-size="10" fill="#94a3b8">换乘 / 餐饮休息</text>
-
-              <!-- Connecting Corridors -->
-              <line x1="500" y1="210" x2="500" y2="322" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
-              <line x1="500" y1="450" x2="500" y2="668" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
-              <line x1="122" y1="386" x2="426" y2="386" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
-              <line x1="574" y1="386" x2="878" y2="386" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
-
-              <!-- ================= HALLS ================= -->
-              <!-- 北厅 NH -->
-              <g class="hall-group" data-hall="北厅 NH" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="385" y="104" width="230" height="96" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="403" y="132" font-size="15" font-weight="700" fill="#202c41">北厅 NH</text>
-                <text x="403" y="152" font-size="11" fill="#64748b">主舞台 / 官方专区 / 综合区</text>
-                <g class="hall-badge-slot" transform="translate(598, 122)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="381" y="100" width="238" height="104" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <!-- Outer Clover Venue Silhouette (NECC Four-Leaf Clover) -->
+              <g transform="translate(500, 445)">
+                <circle cx="0" cy="0" r="210" fill="url(#cloverBg)" stroke="#9ac9dc" stroke-width="1.5" stroke-dasharray="6 5" />
+                <rect x="-392" y="-120" width="286" height="240" rx="20" transform="rotate(45)" fill="url(#cloverBg)" stroke="#88bdd3" stroke-width="1.8" stroke-dasharray="6 4" />
+                <rect x="106" y="-120" width="286" height="240" rx="20" transform="rotate(-45)" fill="url(#cloverBg)" stroke="#88bdd3" stroke-width="1.8" stroke-dasharray="6 4" />
+                <rect x="-392" y="-120" width="286" height="240" rx="20" transform="rotate(-45)" fill="url(#cloverBg)" stroke="#88bdd3" stroke-width="1.8" stroke-dasharray="6 4" />
+                <rect x="106" y="-120" width="286" height="240" rx="20" transform="rotate(45)" fill="url(#cloverBg)" stroke="#88bdd3" stroke-width="1.8" stroke-dasharray="6 4" />
+                <circle cx="0" cy="0" r="196" fill="url(#cloverBg)" />
               </g>
 
-              <!-- 壹馆 1.1H (Upper Left - Top) -->
-              <g class="hall-group" data-hall="壹 1.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="132" y="114" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="150" y="142" font-size="15" font-weight="700" fill="#202c41">壹馆 1.1H</text>
-                <text x="150" y="160" font-size="11" fill="#64748b">片区：A-C · 创 · L-Q · D-I</text>
-                <g class="subzone-pills" transform="translate(150, 174)">
-                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">A-C</text>
-                  <rect x="48" y="0" width="32" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="64" y="14" text-anchor="middle" font-size="10" fill="#64748b">创</text>
-                  <rect x="86" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="107" y="14" text-anchor="middle" font-size="10" fill="#64748b">L-Q</text>
-                  <rect x="134" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="155" y="14" text-anchor="middle" font-size="10" fill="#64748b">D-I</text>
-                </g>
-                <g class="hall-badge-slot" transform="translate(338, 132)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="110" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <!-- ================= TOP LANDMARKS ================= -->
+              <g transform="translate(416, 22)">
+                <rect x="0" y="0" width="168" height="44" rx="10" fill="#6ea6cb" filter="url(#cardShadow)" />
+                <rect x="12" y="11" width="28" height="20" rx="4" fill="none" stroke="#ffffff" stroke-width="2" />
+                <line x1="12" y1="21" x2="40" y2="21" stroke="#ffffff" stroke-width="1.5" />
+                <circle cx="18" cy="33" r="2.6" fill="#ffffff" />
+                <circle cx="34" cy="33" r="2.6" fill="#ffffff" />
+                <text x="102" y="27" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">北广场停车场</text>
               </g>
 
-              <!-- 贰馆 2.1H (Upper Left - Lower) -->
-              <g class="hall-group" data-hall="贰 2.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="132" y="244" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="150" y="272" font-size="15" font-weight="700" fill="#202c41">贰馆 2.1H</text>
-                <text x="150" y="290" font-size="11" fill="#64748b">片区：A-F · M-R · S-X · G-L</text>
-                <g class="subzone-pills" transform="translate(150, 304)">
-                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">A-F</text>
-                  <rect x="47" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="68" y="14" text-anchor="middle" font-size="10" fill="#64748b">M-R</text>
-                  <rect x="94" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="115" y="14" text-anchor="middle" font-size="10" fill="#64748b">S-X</text>
-                  <rect x="141" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="162" y="14" text-anchor="middle" font-size="10" fill="#64748b">G-L</text>
-                </g>
-                <g class="hall-badge-slot" transform="translate(338, 262)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="240" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <g class="hall-group" data-hall="北厅 NH" transform="translate(427, 134)" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="0" y="0" width="146" height="40" rx="12" fill="#e0f2f7" stroke="#5da8c2" stroke-width="1.8" />
+                <rect class="hall-focus-ring hidden" x="-4" y="-4" width="154" height="48" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+                <text x="73" y="18" text-anchor="middle" font-size="13" font-weight="800" fill="#0f766e" class="pointer-events-none">游客活动区域</text>
+                <text x="73" y="33" text-anchor="middle" font-size="10" font-weight="600" fill="#475569" class="pointer-events-none">北厅 NH</text>
+                <g class="hall-badge-slot" transform="translate(138, 4)"></g>
               </g>
 
-              <!-- 叁馆 3H (Bottom Left - Upper) -->
-              <g class="hall-group" data-hall="叁 3H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="132" y="414" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="150" y="442" font-size="15" font-weight="700" fill="#202c41">叁馆 3H</text>
-                <text x="150" y="460" font-size="11" fill="#64748b">片区：U-N · H-A · Z-V · M-I</text>
-                <g class="subzone-pills" transform="translate(150, 474)">
-                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">U-N</text>
-                  <rect x="47" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="68" y="14" text-anchor="middle" font-size="10" fill="#64748b">H-A</text>
-                  <rect x="94" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="115" y="14" text-anchor="middle" font-size="10" fill="#64748b">Z-V</text>
-                  <rect x="141" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="162" y="14" text-anchor="middle" font-size="10" fill="#64748b">M-I</text>
-                </g>
-                <g class="hall-badge-slot" transform="translate(338, 432)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="410" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <!-- ================= LEFT TRANSIT & EXIT ================= -->
+              <g transform="translate(18, 304)">
+                <rect x="0" y="0" width="84" height="92" rx="10" fill="#6ea6cb" filter="url(#cardShadow)" />
+                <rect x="22" y="14" width="40" height="24" rx="4" fill="none" stroke="#ffffff" stroke-width="2" />
+                <line x1="22" y1="26" x2="62" y2="26" stroke="#ffffff" stroke-width="1.5" />
+                <circle cx="30" cy="40" r="3" fill="#ffffff" />
+                <circle cx="54" cy="40" r="3" fill="#ffffff" />
+                <text x="42" y="64" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">P2</text>
+                <text x="42" y="81" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">停车场</text>
               </g>
 
-              <!-- 肆馆 4.1H (Bottom Left - Lower) -->
-              <g class="hall-group" data-hall="肆 4.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="132" y="544" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="150" y="572" font-size="15" font-weight="700" fill="#202c41">肆馆 4.1H</text>
-                <text x="150" y="590" font-size="11" fill="#64748b">片区：I-A · M-J · V-N · Z-W</text>
-                <g class="subzone-pills" transform="translate(150, 604)">
-                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">I-A</text>
-                  <rect x="47" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="68" y="14" text-anchor="middle" font-size="10" fill="#64748b">M-J</text>
-                  <rect x="94" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="115" y="14" text-anchor="middle" font-size="10" fill="#64748b">V-N</text>
-                  <rect x="141" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
-                  <text x="162" y="14" text-anchor="middle" font-size="10" fill="#64748b">Z-W</text>
-                </g>
-                <g class="hall-badge-slot" transform="translate(338, 562)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="540" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <g transform="translate(108, 366)">
+                <rect x="0" y="0" width="112" height="34" rx="8" fill="#65a30d" filter="url(#cardShadow)" />
+                <circle cx="17" cy="17" r="10" fill="#ffffff" />
+                <text x="17" y="21" text-anchor="middle" font-size="11" font-weight="900" fill="#dc2626">M</text>
+                <text x="68" y="15" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">2号线</text>
+                <text x="68" y="28" text-anchor="middle" font-size="9" font-weight="600" fill="#ecfccb">国家会展中心站</text>
               </g>
 
-              <!-- 捌馆 8.1H (Upper Right - Top) -->
-              <g class="hall-group" data-hall="捌 8.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="646" y="114" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="664" y="142" font-size="15" font-weight="700" fill="#202c41">捌馆 8.1H</text>
-                <text x="664" y="162" font-size="11" fill="#64748b">同人综合 / 专区摊位</text>
-                <g class="hall-badge-slot" transform="translate(852, 132)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="110" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <g transform="translate(216, 445)">
+                <circle cx="0" cy="0" r="28" fill="#fefce8" stroke="#6b4c7a" stroke-width="2" stroke-dasharray="5 3" />
+                <text x="0" y="5" text-anchor="middle" font-size="14" font-weight="800" fill="#854d0e">出口</text>
+                <path d="M -34 0 L -72 0 L -102 -26" fill="none" stroke="#7e4a7b" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" />
+                <polygon points="-108,-31 -96,-29 -102,-19" fill="#7e4a7b" />
               </g>
 
-              <!-- 柒馆 7.1H (Upper Right - Lower) -->
-              <g class="hall-group" data-hall="柒 7.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="646" y="244" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="664" y="272" font-size="15" font-weight="700" fill="#202c41">柒馆 7.1H</text>
-                <text x="664" y="292" font-size="11" fill="#64748b">同人综合 / 专区摊位</text>
-                <g class="hall-badge-slot" transform="translate(852, 262)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="240" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <!-- ================= RIGHT LANDMARK ================= -->
+              <g transform="translate(866, 408)">
+                <rect x="0" y="0" width="114" height="36" rx="9" fill="#3b82b6" filter="url(#cardShadow)" />
+                <text x="20" y="23" text-anchor="middle" font-size="15" fill="#ffffff">✈</text>
+                <text x="69" y="23" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">虹桥枢纽</text>
               </g>
 
-              <!-- CPA 6.1H (Bottom Right - Upper) -->
-              <g class="hall-group" data-hall="CPA 6.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="646" y="414" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="664" y="442" font-size="15" font-weight="700" fill="#202c41">CPA 6.1H</text>
-                <text x="664" y="462" font-size="11" fill="#64748b">陆馆 · 企业展商 / IP 官摊</text>
-                <g class="hall-badge-slot" transform="translate(852, 432)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="410" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <!-- ================= 4 DIAGONAL WINGS (8 HALLS) ================= -->
+              <g transform="translate(500, 445) rotate(45)">
+                
+      <g class="hall-group" data-hall="叁 3H" data-zoned="true" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="-378" y="-106" width="244" height="98" rx="12" fill="#f8fafc" stroke="#93b7c8" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="-382" y="-110" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="zone-block" data-zone="P~L" data-zx="-372.0" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-372.0" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-366.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-354.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-343.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-331.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-344.7" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">P~L</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="K~D" data-zx="-312.3" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-312.3" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-306.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-295.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-283.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-271.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-285.0" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">K~D</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="C~A" data-zx="-252.7" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-252.7" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-247.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-235.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-223.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-212.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-225.3" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">C~A</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="己~乙" data-zx="-372.0" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-372.0" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-366.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-354.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-343.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-331.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-344.7" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">己~乙</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="甲 Z~T" data-zx="-312.3" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-312.3" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-306.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-295.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-283.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-271.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-285.0" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">甲 Z~T</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="S~Q" data-zx="-252.7" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-252.7" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-247.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-235.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-223.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-212.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-225.3" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">S~Q</text><g class="zone-pin-layer pointer-events-none"></g></g>
+        <g class="pointer-events-none"><rect x="-188.0" y="-81.0" width="44" height="22" rx="5" fill="#e67e22" /><text x="-166.0" y="-66.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">3.1</text><text x="-166.0" y="-43.0" text-anchor="middle" font-size="11.5" font-weight="800" fill="#b45309">同人叁馆</text></g>
+        <g class="hall-badge-slot" transform="translate(-364, -92) rotate(-45)"></g>
+      </g>
+                
+      <g class="hall-group" data-hall="肆 4.1H" data-zoned="true" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="-378" y="8" width="244" height="98" rx="12" fill="#f8fafc" stroke="#93b7c8" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="-382" y="4" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="zone-block" data-zone="P~M" data-zx="-372.0" data-zy="14.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-372.0" y="14.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-366.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-354.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-343.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-331.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-344.7" y="38.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">P~M</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="L~C" data-zx="-312.3" data-zy="14.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-312.3" y="14.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-306.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-295.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-283.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-271.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-285.0" y="38.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">L~C</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="B A" data-zx="-252.7" data-zy="14.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-252.7" y="14.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-247.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-235.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-223.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-212.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-225.3" y="38.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">B A</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="己~丙" data-zx="-372.0" data-zy="60.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-372.0" y="60.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-366.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-354.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-343.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-331.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-344.7" y="84.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">己~丙</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="乙甲 Z~S" data-zx="-312.3" data-zy="60.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-312.3" y="60.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-306.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-295.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-283.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-271.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-285.0" y="84.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">乙甲 Z~S</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="R Q" data-zx="-252.7" data-zy="60.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="-252.7" y="60.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="-247.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-235.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-223.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="-212.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="-225.3" y="84.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">R Q</text><g class="zone-pin-layer pointer-events-none"></g></g>
+        <g class="pointer-events-none"><rect x="-188.0" y="33.0" width="44" height="22" rx="5" fill="#e67e22" /><text x="-166.0" y="48.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">4.1</text><text x="-166.0" y="71.0" text-anchor="middle" font-size="11.5" font-weight="800" fill="#b45309">同人肆馆</text></g>
+        <g class="hall-badge-slot" transform="translate(-364, 92) rotate(-45)"></g>
+      </g>
+              </g>
+              <g transform="translate(500, 445) rotate(-45)">
+                
+      <g class="hall-group" data-hall="贰 2.1H" data-zoned="true" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="134" y="-106" width="244" height="98" rx="12" fill="#f8fafc" stroke="#93b7c8" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="130" y="-110" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="zone-block" data-zone="QR" data-zx="198.0" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="198.0" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="203.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="215.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="226.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="238.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="225.3" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">QR</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="S~Z" data-zx="257.7" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="257.7" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="263.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="274.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="286.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="298.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="285.0" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">S~Z</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="甲~己" data-zx="317.3" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="317.3" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="322.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="334.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="346.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="357.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="344.7" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">甲~己</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="AB" data-zx="198.0" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="198.0" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="203.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="215.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="226.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="238.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="225.3" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">AB</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="C~J" data-zx="257.7" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="257.7" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="263.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="274.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="286.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="298.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="285.0" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">C~J</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="K~P" data-zx="317.3" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="317.3" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="322.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="334.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="346.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="357.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="344.7" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">K~P</text><g class="zone-pin-layer pointer-events-none"></g></g>
+        <g class="pointer-events-none"><rect x="144.0" y="-81.0" width="44" height="22" rx="5" fill="#e67e22" /><text x="166.0" y="-66.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">2.1</text><text x="166.0" y="-43.0" text-anchor="middle" font-size="11.5" font-weight="800" fill="#b45309">同人贰馆</text></g>
+        <g class="hall-badge-slot" transform="translate(364, -92) rotate(45)"></g>
+      </g>
+                
+      <g class="hall-group" data-hall="壹 1.1H" data-zoned="true" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="134" y="8" width="244" height="98" rx="12" fill="#f8fafc" stroke="#93b7c8" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="130" y="4" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="zone-block" data-zone="游" data-zx="198.0" data-zy="14.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="198.0" y="14.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="203.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="215.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="226.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="238.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="225.3" y="38.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">游</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="J~M" data-zx="257.7" data-zy="14.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="257.7" y="14.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="263.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="274.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="286.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="298.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="285.0" y="38.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">J~M</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="N~S" data-zx="317.3" data-zy="14.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="317.3" y="14.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="322.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="334.5" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="346.2" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="357.8" y="17.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="344.7" y="38.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">N~S</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="创" data-zx="198.0" data-zy="60.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="198.0" y="60.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="203.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="215.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="226.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="238.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="225.3" y="84.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">创</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="A~D" data-zx="257.7" data-zy="60.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="257.7" y="60.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="263.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="274.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="286.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="298.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="285.0" y="84.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">A~D</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="E~I" data-zx="317.3" data-zy="60.0" data-zw="54.7" data-zh="40.0" data-crot="45"><rect class="zone-rect" x="317.3" y="60.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="322.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="334.5" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="346.2" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="357.8" y="63.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="344.7" y="84.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">E~I</text><g class="zone-pin-layer pointer-events-none"></g></g>
+        <g class="pointer-events-none"><rect x="144.0" y="33.0" width="44" height="22" rx="5" fill="#e67e22" /><text x="166.0" y="48.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">1.1</text><text x="166.0" y="71.0" text-anchor="middle" font-size="11.5" font-weight="800" fill="#b45309">同人壹馆</text></g>
+        <g class="hall-badge-slot" transform="translate(364, 92) rotate(45)"></g>
+      </g>
+              </g>
+              <g transform="translate(500, 445) rotate(-45)">
+                
+      <g class="hall-group" data-hall="CPB 5.1H" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="-378" y="-106" width="244" height="98" rx="12" fill="#f4f9fd" stroke="#8fb3cc" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="-382" y="-110" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="pointer-events-none">
+          <rect x="-366" y="-92" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-324" y="-92" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-282" y="-92" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-240" y="-92" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-366" y="-66" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-324" y="-66" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-282" y="-66" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-240" y="-66" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-366" y="-40" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-324" y="-40" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-282" y="-40" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-240" y="-40" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" />
+          <text x="-284.0" y="-52.0" text-anchor="middle" font-size="16" font-weight="900" fill="#dc2626" stroke="#ffffff" stroke-width="3.5" paint-order="stroke" letter-spacing="0.5">CPS & CPB</text>
+          <rect x="-188.0" y="-81.0" width="44" height="22" rx="5" fill="#e67e22" />
+          <text x="-166.0" y="-66.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">5.1</text>
+          <text x="-166.0" y="-43.0" text-anchor="middle" font-size="12" font-weight="800" fill="#b45309">企业馆</text>
+        </g>
+        <g class="hall-badge-slot" transform="translate(-364, -92) rotate(45)"></g>
+      </g>
+                
+      <g class="hall-group" data-hall="CPA 6.1H" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="-378" y="8" width="244" height="98" rx="12" fill="#f4f9fd" stroke="#8fb3cc" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="-382" y="4" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="pointer-events-none">
+          <rect x="-366" y="22" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-324" y="22" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-282" y="22" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-240" y="22" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-366" y="48" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-324" y="48" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-282" y="48" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-240" y="48" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-366" y="74" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-324" y="74" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-282" y="74" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" /><rect x="-240" y="74" width="32" height="17" rx="3" fill="#c7dff0" fill-opacity="0.68" />
+          <text x="-284.0" y="62.0" text-anchor="middle" font-size="16" font-weight="900" fill="#dc2626" stroke="#ffffff" stroke-width="3.5" paint-order="stroke" letter-spacing="0.5">CPS & CPA</text>
+          <rect x="-188.0" y="33.0" width="44" height="22" rx="5" fill="#e67e22" />
+          <text x="-166.0" y="48.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">6.1</text>
+          <text x="-166.0" y="71.0" text-anchor="middle" font-size="12" font-weight="800" fill="#b45309">企业馆</text>
+        </g>
+        <g class="hall-badge-slot" transform="translate(-364, 92) rotate(45)"></g>
+      </g>
+              </g>
+              <g transform="translate(500, 445) rotate(45)">
+                
+      <g class="hall-group" data-hall="捌 8.1H" data-zoned="true" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="134" y="-106" width="244" height="98" rx="12" fill="#f8fafc" stroke="#93b7c8" stroke-width="2" />
+        <rect class="hall-focus-ring hidden" x="130" y="-110" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="zone-block" data-zone="TU" data-zx="198.0" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="198.0" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="203.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="215.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="226.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="238.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="225.3" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">TU</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="V~Z 甲~戊" data-zx="257.7" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="257.7" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="263.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="274.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="286.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="298.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="285.0" y="-75.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">V~Z 甲~戊</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="己~壬" data-zx="317.3" data-zy="-100.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="317.3" y="-100.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="322.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="334.5" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="346.2" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="357.8" y="-97.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="344.7" y="-75.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">己~壬</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="A~D" data-zx="198.0" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="198.0" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="203.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="215.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="226.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="238.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="225.3" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">A~D</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="E~N" data-zx="257.7" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="257.7" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="263.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="274.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="286.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="298.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="285.0" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">E~N</text><g class="zone-pin-layer pointer-events-none"></g></g><g class="zone-block" data-zone="O~S" data-zx="317.3" data-zy="-54.0" data-zw="54.7" data-zh="40.0" data-crot="-45"><rect class="zone-rect" x="317.3" y="-54.0" width="54.7" height="40.0" rx="5" fill="#ffffff" fill-opacity="0.84" stroke="#bfd7e2" stroke-width="1" /><rect x="322.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="334.5" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="346.2" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><rect x="357.8" y="-51.0" width="8.2" height="34.0" rx="2" fill="#dfecf2" fill-opacity="0.72" /><text class="zone-label pointer-events-none" x="344.7" y="-29.5" text-anchor="middle" font-size="12" font-weight="800" fill="#b84a14" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">O~S</text><g class="zone-pin-layer pointer-events-none"></g></g>
+        <g class="pointer-events-none"><rect x="144.0" y="-81.0" width="44" height="22" rx="5" fill="#e67e22" /><text x="166.0" y="-66.0" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">8.1</text><text x="166.0" y="-43.0" text-anchor="middle" font-size="11.5" font-weight="800" fill="#b45309">同人捌馆</text></g>
+        <g class="hall-badge-slot" transform="translate(364, -92) rotate(-45)"></g>
+      </g>
+                
+      <g class="hall-group" data-hall="柒 7.1H" filter="url(#cardShadow)">
+        <rect class="hall-rect" x="134" y="8" width="244" height="98" rx="12" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.8" />
+        <rect class="hall-focus-ring hidden" x="130" y="4" width="252" height="106" rx="15" fill="none" stroke="#ed425f" stroke-width="3" stroke-dasharray="6 4" />
+        <g class="pointer-events-none">
+          <text x="256" y="53" text-anchor="middle" font-size="14" font-weight="800" fill="#475569">7.1 暂未开放</text>
+          <text x="256" y="72" text-anchor="middle" font-size="10.5" font-weight="600" fill="#475569">非 CP33 展区</text>
+        </g>
+        <g class="hall-badge-slot" transform="translate(364, 92) rotate(-45)"></g>
+      </g>
               </g>
 
-              <!-- CPB 5.1H (Bottom Right - Lower) -->
-              <g class="hall-group" data-hall="CPB 5.1H" filter="url(#cardShadow)">
-                <rect class="hall-rect" x="646" y="544" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
-                <text x="664" y="572" font-size="15" font-weight="700" fill="#202c41">CPB 5.1H</text>
-                <text x="664" y="592" font-size="11" fill="#64748b">伍馆 · 企业展商 / 衍生周边</text>
-                <g class="hall-badge-slot" transform="translate(852, 562)"></g>
-                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="540" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              <!-- ================= INTER-HALL ORANGE T-ARROWS ================= -->
+              <g transform="translate(500, 298)" fill="#f05a28">
+                <rect x="-20" y="-4.5" width="40" height="9" rx="3" />
+                <polygon points="-28,0 -17,-9 -17,9" />
+                <polygon points="28,0 17,-9 17,9" />
+                <rect x="-4.5" y="0" width="9" height="30" rx="2" />
+                <polygon points="0,38 -9,26 9,26" />
+              </g>
+              <g transform="translate(338, 445)" fill="#f05a28">
+                <rect x="-4.5" y="-20" width="9" height="40" rx="3" />
+                <polygon points="0,-28 -9,-17 9,-17" />
+                <polygon points="0,28 -9,17 9,17" />
+                <rect x="0" y="-4.5" width="30" height="9" rx="2" />
+                <polygon points="38,0 26,-9 26,9" />
+              </g>
+              <g transform="translate(662, 445)" fill="#f05a28">
+                <rect x="-4.5" y="-20" width="9" height="40" rx="3" />
+                <polygon points="0,-28 -9,-17 9,-17" />
+                <polygon points="0,28 -9,17 9,17" />
+                <rect x="-30" y="-4.5" width="30" height="9" rx="2" />
+                <polygon points="-38,0 -26,-9 -26,9" />
+              </g>
+              <g transform="translate(500, 608)" fill="#f05a28">
+                <rect x="-20" y="-4.5" width="40" height="9" rx="3" />
+                <polygon points="-28,0 -17,-9 -17,9" />
+                <polygon points="28,0 17,-9 17,9" />
+                <rect x="-4.5" y="-26" width="9" height="26" rx="2" />
+                <polygon points="0,-34 -9,-22 9,-22" />
+              </g>
+
+              <!-- Green Dashed Bypass Arc -->
+              <path d="M 412 372 A 104 104 0 0 0 412 518" fill="none" stroke="#65a30d" stroke-width="2.4" stroke-dasharray="7 5" />
+              <g transform="translate(422, 526)">
+                <rect x="0" y="0" width="156" height="28" rx="6" fill="#ffffff" fill-opacity="0.94" stroke="#bef264" stroke-width="1" />
+                <text x="78" y="12" text-anchor="middle" font-size="9" font-weight="600" fill="#4d7c0f">▸ 散场高峰馆间通道关闭后</text>
+                <text x="78" y="23" text-anchor="middle" font-size="9" font-weight="600" fill="#4d7c0f">可沿绿虚线绕行 4馆↔5馆</text>
+              </g>
+
+              <!-- ================= CENTRAL PLAZA ================= -->
+              <g transform="translate(500, 445)" filter="url(#cardShadow)">
+                <circle cx="0" cy="0" r="68" fill="#e6f5fa" stroke="#5aa6bf" stroke-width="3" />
+                <text x="0" y="6" text-anchor="middle" font-size="22" font-weight="800" fill="#3a859e" letter-spacing="2">中央广场</text>
               </g>
             </g>
           </svg>
@@ -597,7 +672,7 @@
     </main>
 
     <!-- Mobile Bottom Tab Bar -->
-    <nav class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t grid grid-cols-2" style="background: var(--bg-card); border-color: var(--border);">
+    <nav id="mobile-bottom-tabs" class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t grid grid-cols-2" style="background: var(--bg-card); border-color: var(--border);">
       <button id="mobile-tab-list" class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium" style="color: var(--accent-teal);">
         <i data-lucide="list-checks" class="w-5 h-5"></i>
         <span>购物清单</span>
@@ -1135,6 +1210,67 @@
         '柒 7.1H': '柒',
         '捌 8.1H': '捌'
       };
+      // Official CP33 per-hall zone letter/stem layout (ordered left -> right along each zone block)
+      const HALL_ZONE_DEFS = {
+        '壹 1.1H': [
+          { zone: '游', keys: ['游'] },
+          { zone: 'J~M', keys: ['J','K','L','M'] },
+          { zone: 'N~S', keys: ['N','O','P','Q','R','S'] },
+          { zone: '创', keys: ['创'] },
+          { zone: 'A~D', keys: ['A','B','C','D'] },
+          { zone: 'E~I', keys: ['E','F','G','H','I'] }
+        ],
+        '贰 2.1H': [
+          { zone: 'QR', keys: ['Q','R'] },
+          { zone: 'S~Z', keys: ['S','T','U','V','W','X','Y','Z'] },
+          { zone: '甲~己', keys: ['甲','乙','丙','丁','戊','己'] },
+          { zone: 'AB', keys: ['A','B'] },
+          { zone: 'C~J', keys: ['C','D','E','F','G','H','I','J'] },
+          { zone: 'K~P', keys: ['K','L','M','N','O','P'] }
+        ],
+        '叁 3H': [
+          { zone: 'P~L', keys: ['P','O','N','M','L'] },
+          { zone: 'K~D', keys: ['K','J','I','H','G','F','E','D'] },
+          { zone: 'C~A', keys: ['C','B','A'] },
+          { zone: '己~乙', keys: ['己','戊','丁','丙','乙'] },
+          { zone: '甲 Z~T', keys: ['甲','Z','Y','X','W','V','U','T'] },
+          { zone: 'S~Q', keys: ['S','R','Q'] }
+        ],
+        '肆 4.1H': [
+          { zone: 'P~M', keys: ['P','O','N','M'] },
+          { zone: 'L~C', keys: ['L','K','J','I','H','G','F','E','D','C'] },
+          { zone: 'B A', keys: ['B','A'] },
+          { zone: '己~丙', keys: ['己','戊','丁','丙'] },
+          { zone: '乙甲 Z~S', keys: ['乙','甲','Z','Y','X','W','V','U','T','S'] },
+          { zone: 'R Q', keys: ['R','Q'] }
+        ],
+        '捌 8.1H': [
+          { zone: 'TU', keys: ['T','U'] },
+          { zone: 'V~Z 甲~戊', keys: ['V','W','X','Y','Z','甲','乙','丙','丁','戊'] },
+          { zone: '己~壬', keys: ['己','庚','辛','壬'] },
+          { zone: 'A~D', keys: ['A','B','C','D'] },
+          { zone: 'E~N', keys: ['E','F','G','H','I','J','K','L','M','N'] },
+          { zone: 'O~S', keys: ['O','P','Q','R','S'] }
+        ]
+      };
+
+      function resolveBoothZone(hall, booth) {
+        const defs = HALL_ZONE_DEFS[hall];
+        if (!defs || !booth) return null;
+        // Strip leading hall prefix (e.g. 壹/贰/叁/肆/捌) and whitespace
+        const cleaned = String(booth).trim().replace(/^(?:CP[AB]|北厅|[壹贰叁肆伍陆柒捌])[\s\-]*/i, '').toUpperCase();
+        const m = cleaned.match(/([A-Z]|[甲乙丙丁戊己庚辛壬癸游创])/);
+        if (!m) return null;
+        const ch = m[1];
+        for (const def of defs) {
+          const idx = def.keys.indexOf(ch);
+          if (idx !== -1) {
+            const frac = def.keys.length === 1 ? 0.5 : (0.18 + (idx / (def.keys.length - 1)) * 0.64);
+            return { zone: def.zone, frac, key: ch };
+          }
+        }
+        return null;
+      }
       const DAYS = ['全部', '双日', 'day1', 'day2', '布展日'];
       const TYPES = ['全部', '本子', '谷子', '无料', '打卡'];
       const SALE_MODES = ['全部', '场贩', '场取'];
@@ -1706,21 +1842,36 @@
         });
 
         const byHall = {};
-        HALLS.forEach((h) => { byHall[h] = { total: 0, todo: 0, mustBuy: 0 }; });
+        HALLS.forEach((h) => { byHall[h] = { total: 0, todo: 0, mustBuy: 0, items: [], zones: {}, unmapped: [] }; });
         mapScopeItems.forEach((item) => {
           const bucket = byHall[item.hall];
           if (!bucket) return;
           bucket.total += 1;
           if (item.status === '待买') bucket.todo += 1;
           if ((item.priority === '必买' || item.limited) && item.status === '待买') bucket.mustBuy += 1;
+          bucket.items.push(item);
+
+          const zInfo = resolveBoothZone(item.hall, item.booth);
+          if (zInfo) {
+            if (!bucket.zones[zInfo.zone]) bucket.zones[zInfo.zone] = { total: 0, todo: 0, mustBuy: 0, items: [] };
+            const zb = bucket.zones[zInfo.zone];
+            zb.total += 1;
+            if (item.status === '待买') zb.todo += 1;
+            if ((item.priority === '必买' || item.limited) && item.status === '待买') zb.mustBuy += 1;
+            zb.items.push({ item, frac: zInfo.frac });
+          } else {
+            bucket.unmapped.push(item);
+          }
         });
 
         const selectedItem = state.items.find((i) => i.id === state.selectedItemId);
         const focusedHall = selectedItem ? selectedItem.hall : null;
+        const focusedZoneInfo = selectedItem ? resolveBoothZone(selectedItem.hall, selectedItem.booth) : null;
 
         document.querySelectorAll('.hall-group').forEach((g) => {
           const hallName = g.dataset.hall;
-          const info = byHall[hallName] || { total: 0, todo: 0, mustBuy: 0 };
+          const isZoned = g.dataset.zoned === 'true';
+          const info = byHall[hallName] || { total: 0, todo: 0, mustBuy: 0, items: [], zones: {}, unmapped: [] };
           const rect = g.querySelector('.hall-rect');
           const badgeSlot = g.querySelector('.hall-badge-slot');
           const focusRing = g.querySelector('.hall-focus-ring');
@@ -1738,23 +1889,117 @@
           } else if (info.total > 0) {
             rect.setAttribute('fill', '#f1f5f9');
             rect.setAttribute('stroke', '#94a3b8');
+          } else if (hallName === '柒 7.1H') {
+            rect.setAttribute('fill', '#cbd5e1');
+            rect.setAttribute('stroke', '#94a3b8');
+          } else if (hallName === '北厅 NH') {
+            rect.setAttribute('fill', '#e0f2f7');
+            rect.setAttribute('stroke', '#5da8c2');
           } else {
             rect.setAttribute('fill', '#f8fafc');
-            rect.setAttribute('stroke', '#cbd5e1');
+            rect.setAttribute('stroke', '#93b7c8');
           }
 
           if (focusRing) {
             focusRing.classList.toggle('hidden', !isFocused);
           }
 
+          // Per-zone precise highlight + booth pin / count badge
+          if (isZoned) {
+            g.querySelectorAll('.zone-block').forEach((zbEl) => {
+              const zName = zbEl.dataset.zone;
+              const zRect = zbEl.querySelector('.zone-rect');
+              const pinLayer = zbEl.querySelector('.zone-pin-layer');
+              const zData = info.zones[zName];
+              const zx = parseFloat(zbEl.dataset.zx);
+              const zy = parseFloat(zbEl.dataset.zy);
+              const zw = parseFloat(zbEl.dataset.zw);
+              const zh = parseFloat(zbEl.dataset.zh);
+              const crot = parseFloat(zbEl.dataset.crot || '0');
+              const isFocusedZone = isFocused && focusedZoneInfo && focusedZoneInfo.zone === zName;
+
+              if (isFocusedZone) {
+                zRect.setAttribute('fill', '#ffe4e8');
+                zRect.setAttribute('stroke', '#ed425f');
+                zRect.setAttribute('stroke-width', '2.2');
+              } else if (zData && zData.todo > 0) {
+                zRect.setAttribute('fill', '#ccf0e8');
+                zRect.setAttribute('stroke', '#007862');
+                zRect.setAttribute('stroke-width', '1.8');
+              } else if (zData && zData.total > 0) {
+                zRect.setAttribute('fill', '#e2e8f0');
+                zRect.setAttribute('stroke', '#94a3b8');
+                zRect.setAttribute('stroke-width', '1.4');
+              } else {
+                zRect.setAttribute('fill', '#ffffff');
+                zRect.setAttribute('stroke', '#bfd7e2');
+                zRect.setAttribute('stroke-width', '1');
+              }
+
+              if (!pinLayer) return;
+              if (!zData || zData.total === 0) {
+                pinLayer.innerHTML = '';
+                return;
+              }
+
+              // Compute exact pin anchor inside this zone block
+              const focusedEntry = isFocusedZone ? zData.items.find((e) => e.item.id === state.selectedItemId) : null;
+              const primaryEntry = focusedEntry || zData.items.find((e) => e.item.status === '待买') || zData.items[0];
+              const px = zx + zw * (primaryEntry ? primaryEntry.frac : 0.5);
+              const py = zy + zh * 0.5;
+
+              if (isFocusedZone && selectedItem) {
+                // Focused item: rose-red exact booth pin right on the matched letter position
+                const shortBooth = escapeHtml(String(selectedItem.booth || '').slice(0, 7));
+                const pw = Math.max(30, shortBooth.length * 7.2 + 12);
+                pinLayer.innerHTML = `
+                  <g transform="translate(${px.toFixed(1)}, ${py.toFixed(1)}) rotate(${crot})">
+                    <rect x="${(-pw/2).toFixed(1)}" y="-11" width="${pw.toFixed(1)}" height="22" rx="11" fill="#ed425f" stroke="#ffffff" stroke-width="2" />
+                    <text x="0" y="3.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff">${shortBooth}</text>
+                  </g>
+                `;
+              } else if (zData.total === 1) {
+                // Single booth in this zone: show the exact booth number pill right at its letter position!
+                const it = primaryEntry.item;
+                const pillBg = it.status === '待买' ? '#007862' : '#64748b';
+                const shortBooth = escapeHtml(String(it.booth || '').slice(0, 7));
+                const pw = Math.max(28, shortBooth.length * 6.8 + 10);
+                pinLayer.innerHTML = `
+                  <g transform="translate(${px.toFixed(1)}, ${py.toFixed(1)}) rotate(${crot})">
+                    <rect x="${(-pw/2).toFixed(1)}" y="-10" width="${pw.toFixed(1)}" height="20" rx="10" fill="${pillBg}" stroke="#ffffff" stroke-width="1.6" />
+                    <text x="0" y="3.5" text-anchor="middle" font-size="9.8" font-weight="800" fill="#ffffff">${shortBooth}</text>
+                    ${zData.mustBuy > 0 ? `<circle cx="${(pw/2 - 1).toFixed(1)}" cy="-8" r="4.2" fill="#ed425f" stroke="#ffffff" stroke-width="1.3" />` : ''}
+                  </g>
+                `;
+              } else {
+                // Multiple booths in this zone: show upright count circle centered on this zone
+                const cx = zx + zw * 0.5;
+                const cy = zy + zh * 0.5;
+                const badgeBg = zData.todo > 0 ? '#007862' : '#64748b';
+                const label = zData.todo > 0 ? `${zData.todo}` : '✓';
+                pinLayer.innerHTML = `
+                  <g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${crot})">
+                    <circle cx="0" cy="0" r="11.5" fill="${badgeBg}" stroke="#ffffff" stroke-width="1.8" />
+                    <text x="0" y="3.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff">${label}</text>
+                    ${zData.mustBuy > 0 ? `<circle cx="9" cy="-8" r="4.3" fill="#ed425f" stroke="#ffffff" stroke-width="1.3" />` : ''}
+                  </g>
+                `;
+              }
+            });
+          }
+
+          // Hall-level badge: only show for non-zoned halls (CPB/CPA/北厅/柒) OR if a zoned hall has unmapped booths
           if (badgeSlot) {
-            if (info.total > 0) {
-              const badgeColor = info.todo > 0 ? '#007862' : '#64748b';
-              const label = info.todo > 0 ? `${info.todo}` : `✓`;
+            const showHallBadge = !isZoned ? info.total > 0 : info.unmapped.length > 0;
+            if (showHallBadge) {
+              const countTodo = !isZoned ? info.todo : info.unmapped.filter((i) => i.status === '待买').length;
+              const countMust = !isZoned ? info.mustBuy : info.unmapped.filter((i) => (i.priority === '必买' || i.limited) && i.status === '待买').length;
+              const badgeColor = countTodo > 0 ? '#007862' : '#64748b';
+              const label = countTodo > 0 ? `${countTodo}` : `✓`;
               badgeSlot.innerHTML = `
-                <circle cx="0" cy="0" r="13" fill="${badgeColor}" />
-                <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">${label}</text>
-                ${info.mustBuy > 0 ? `<circle cx="10" cy="-9" r="5" fill="#ed425f" stroke="#ffffff" stroke-width="1.5" />` : ''}
+                <circle cx="0" cy="0" r="12" fill="${badgeColor}" stroke="#ffffff" stroke-width="1.6" />
+                <text x="0" y="4" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff">${label}</text>
+                ${countMust > 0 ? `<circle cx="9" cy="-8" r="4.5" fill="#ed425f" stroke="#ffffff" stroke-width="1.4" />` : ''}
               `;
             } else {
               badgeSlot.innerHTML = '';
@@ -1791,10 +2036,12 @@
         } else {
           listEl.innerHTML = hallItems.map((item) => {
             const isBought = item.status === '已买';
+            const zHit = resolveBoothZone(item.hall, item.booth);
             return `
-              <div class="p-2 rounded-lg border flex items-center justify-between gap-2 ${isBought ? 'opacity-60' : ''}" style="background: var(--bg-page); border-color: var(--border);">
+              <div class="p-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer hover:opacity-95 transition ${isBought ? 'opacity-60' : ''}" data-pop-focus-id="${escapeHtml(item.id)}" style="background: var(--bg-page); border-color: ${state.selectedItemId === item.id ? 'var(--accent-rose)' : 'var(--border)'};">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
+                    ${zHit ? `<span class="text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0" style="background: #fff7ed; color: #c2541a; border: 1px solid #fed7aa;">${escapeHtml(zHit.zone)}</span>` : ''}
                     <span class="font-bold shrink-0" style="color: var(--accent-teal);">${escapeHtml(item.booth)}</span>
                     ${item.priority === '必买' ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-rose);"></span>` : ''}
                     <span class="truncate font-medium ${isBought ? 'line-through' : ''}">${escapeHtml(item.name)}</span>
@@ -3050,6 +3297,12 @@
 
         // Popover quick checkoff
         document.getElementById('popover-booth-list').addEventListener('click', async (e) => {
+          const focusRow = e.target.closest('[data-pop-focus-id]');
+          if (focusRow && !e.target.closest('button')) {
+            state.selectedItemId = focusRow.dataset.popFocusId;
+            renderAll();
+            return;
+          }
           const btn = e.target.closest('.btn-popover-toggle');
           if (!btn) return;
           const item = state.items.find((i) => i.id === btn.dataset.id);
