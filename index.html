@@ -249,7 +249,7 @@
         <div class="no-print shrink-0 p-3 border-b" style="background: var(--bg-card); border-color: var(--border);">
           <div class="grid grid-cols-4 gap-2 text-center">
             <div class="rounded-lg py-1.5 px-1" style="background: var(--bg-page);">
-              <div class="text-[11px]" style="color: var(--text-muted);">总计</div>
+              <div id="stat-total-label" class="text-[11px]" style="color: var(--text-muted);">总计</div>
               <div id="stat-total" class="text-sm font-bold mt-0.5">0 件</div>
               <div id="stat-total-yen" class="text-[11px] font-medium" style="color: var(--text-sub);">¥0</div>
             </div>
@@ -1468,12 +1468,17 @@
       }
 
       function renderStats() {
+        const ownerFilter = state.filters.owner || '全部';
+        const scopedItems = ownerFilter === '全部'
+          ? state.items
+          : state.items.filter((item) => item.owner === ownerFilter || item.owner === '都吃');
+
         let totalCount = 0, totalYen = 0;
         let todoCount = 0, todoYen = 0;
         let boughtCount = 0, boughtYen = 0;
         let missedCount = 0;
 
-        state.items.forEach((item) => {
+        scopedItems.forEach((item) => {
           const qty = Math.max(1, Number(item.qty) || 1);
           const sub = (Number(item.price) || 0) * qty;
           totalCount += qty;
@@ -1484,6 +1489,10 @@
         });
 
         const pct = totalCount > 0 ? Math.round((boughtCount / totalCount) * 100) : 0;
+        const totalLabelEl = document.getElementById('stat-total-label');
+        if (totalLabelEl) {
+          totalLabelEl.textContent = ownerFilter === '全部' ? '总计' : `${ownerFilter}总计`;
+        }
 
         document.getElementById('stat-total').textContent = `${totalCount} 件`;
         document.getElementById('stat-total-yen').textContent = formatYen(totalYen);
@@ -1495,8 +1504,9 @@
         document.getElementById('stat-progress-pct').textContent = `进度 ${pct}%`;
         document.getElementById('stat-progress-bar').style.width = `${pct}%`;
 
+        const scopePrefix = ownerFilter === '全部' ? '' : `${ownerFilter} · `;
         document.getElementById('print-summary-text').textContent =
-          `共 ${totalCount} 件（总计 ${formatYen(totalYen)}）· 待买 ${todoCount} 件（${formatYen(todoYen)}）· 已买 ${boughtCount} 件（${formatYen(boughtYen)}）`;
+          `${scopePrefix}共 ${totalCount} 件（总计 ${formatYen(totalYen)}）· 待买 ${todoCount} 件（${formatYen(todoYen)}）· 已买 ${boughtCount} 件（${formatYen(boughtYen)}）`;
       }
 
       function renderFilterChips() {
