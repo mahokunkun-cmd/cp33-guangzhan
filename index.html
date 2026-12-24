@@ -1,0 +1,2711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>逛本地图 × 逛展清单 · 双人融合版</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg-page: #f6f4f0;
+      --bg-card: #ffffff;
+      --bg-subtle: #efebe4;
+      --bg-map: #f2f4f7;
+      --border: #e4ded4;
+      --border-strong: #d3cabd;
+      --text-main: #2b2620;
+      --text-sub: #6b6358;
+      --text-muted: #968d80;
+      --accent-rose: #ed425f;
+      --accent-rose-soft: #fff1f3;
+      --accent-teal: #007862;
+      --accent-teal-soft: #e6f4f1;
+      --accent-warm: #a67c52;
+      --accent-warm-soft: #f5ede3;
+      --accent-amber: #d97706;
+      --accent-amber-soft: #fef3c7;
+      --dot-color: #d6dde5;
+    }
+
+    body.theme-cool {
+      --bg-page: #eff3f6;
+      --bg-card: #ffffff;
+      --bg-subtle: #e5ebf1;
+      --bg-map: #edf2f7;
+      --border: #dfe5eb;
+      --border-strong: #c8d3de;
+      --text-main: #202c41;
+      --text-sub: #617184;
+      --text-muted: #8a99ab;
+      --accent-warm: #2b5b84;
+      --accent-warm-soft: #e8f0f8;
+      --dot-color: #cfd8e3;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .dot-grid {
+      background-color: var(--bg-map);
+      background-image: radial-gradient(var(--dot-color) 1.25px, transparent 1.25px);
+      background-size: 18px 18px;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+    /* Chip styling */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      line-height: 1.3;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .chip:hover { border-color: var(--border-strong); color: var(--text-main); }
+    .chip.active {
+      background: var(--accent-warm);
+      border-color: var(--accent-warm);
+      color: #ffffff;
+      font-weight: 500;
+    }
+    .chip.active-rose {
+      background: var(--accent-rose);
+      border-color: var(--accent-rose);
+      color: #ffffff;
+      font-weight: 500;
+    }
+    .chip.active-teal {
+      background: var(--accent-teal);
+      border-color: var(--accent-teal);
+      color: #ffffff;
+      font-weight: 500;
+    }
+
+    /* SVG Map interactions */
+    .hall-group { cursor: pointer; transition: opacity 0.2s ease; }
+    .hall-group .hall-rect { transition: fill 0.18s ease, stroke 0.18s ease, stroke-width 0.18s ease; }
+    .hall-group:hover .hall-rect { filter: brightness(0.97); }
+    .hall-group.dimmed { opacity: 0.38; }
+    .hall-group.selected .hall-rect {
+      stroke: var(--accent-teal) !important;
+      stroke-width: 3.5px !important;
+    }
+    .hall-group.focused .hall-rect {
+      stroke: var(--accent-rose) !important;
+      stroke-width: 4px !important;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      70% { transform: scale(1.18); opacity: 0; }
+      100% { transform: scale(1.18); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.4s ease-out infinite;
+    }
+
+    /* Item card active focus */
+    .item-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+    }
+    .item-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.04);
+    }
+    .item-card.active-card {
+      border-color: var(--accent-rose);
+      box-shadow: 0 0 0 2px rgba(237, 66, 95, 0.14);
+    }
+    .item-card.status-bought {
+      opacity: 0.72;
+      background: #faf9f6;
+    }
+    body.theme-cool .item-card.status-bought {
+      background: #f7f9fb;
+    }
+
+    /* Modal backdrop */
+    .modal-backdrop {
+      background: rgba(24, 28, 36, 0.48);
+      backdrop-filter: blur(2px);
+    }
+
+    /* Print styling for PDF export */
+    @media print {
+      body { background: #ffffff !important; height: auto !important; overflow: visible !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      #app-shell { display: block !important; height: auto !important; overflow: visible !important; }
+      #left-panel { width: 100% !important; max-width: none !important; height: auto !important; border: none !important; overflow: visible !important; }
+      #item-list-scroll { overflow: visible !important; height: auto !important; }
+      #right-panel { display: none !important; }
+      .item-card { break-inside: avoid; box-shadow: none !important; margin-bottom: 8px; }
+    }
+  </style>
+</head>
+<body class="overflow-hidden">
+  <div id="app-shell" class="flex flex-col h-screen w-full overflow-hidden">
+
+    <!-- Top Header -->
+    <header class="no-print shrink-0 h-14 px-3 sm:px-5 flex items-center justify-between border-b" style="background: var(--bg-card); border-color: var(--border);">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white font-bold text-sm shadow-sm" style="background: var(--accent-teal);">
+          逛
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold truncate tracking-tight">逛本地图 × 清单</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium" style="background: var(--accent-warm-soft); color: var(--accent-warm);">
+              CP33 · 12.26–27
+            </span>
+          </div>
+          <p class="text-[11px] truncate hidden md:block" style="color: var(--text-muted);">双人逛展专用 · 本机自动保存 · 地图与清单实时联动</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-open-add" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-white shadow-sm hover:opacity-95 active:scale-[0.98] transition" style="background: var(--accent-rose);">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>添加展品</span>
+        </button>
+
+        <button id="btn-open-io" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);" title="导入 Excel/JSON 与导出">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">导入表格/导出</span>
+        </button>
+
+        <button id="btn-save-map-png" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);" title="导出带标注的摊位图 PNG">
+          <i data-lucide="image-down" class="w-4 h-4"></i>
+          <span>存摊位图</span>
+        </button>
+
+        <button id="btn-toggle-theme" class="p-1.5 rounded-lg border hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-sub);" title="切换纸感暖调 / 清爽冷调">
+          <i data-lucide="palette" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Print-only header -->
+    <div class="print-only hidden p-4 border-b mb-3">
+      <h2 class="text-lg font-bold">CP33 双人逛展购物清单</h2>
+      <p id="print-summary-text" class="text-xs text-gray-600 mt-1"></p>
+    </div>
+
+    <!-- Main Workspace (Desktop split / Mobile tab-switched) -->
+    <main class="flex-1 flex min-h-0 overflow-hidden relative">
+
+      <!-- Left Panel: Budget + Filters + Item List -->
+      <section id="left-panel" class="w-full lg:w-[440px] xl:w-[480px] shrink-0 flex flex-col min-h-0 border-r" style="background: var(--bg-page); border-color: var(--border);">
+
+        <!-- Sample Data Banner (only shown when sample items are present) -->
+        <div id="sample-banner" class="no-print hidden shrink-0 px-3.5 py-2 flex items-center justify-between gap-2 text-xs border-b" style="background: var(--accent-warm-soft); border-color: var(--border); color: var(--text-main);">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0" style="color: var(--accent-warm);"></i>
+            <span class="truncate">当前含示例摊位，可随时清空录入你们的真实清单</span>
+          </div>
+          <button id="btn-clear-samples" class="shrink-0 px-2 py-0.5 rounded font-medium text-white hover:opacity-90 transition" style="background: var(--accent-warm);">
+            清空示例
+          </button>
+        </div>
+
+        <!-- Compact Budget & Progress Strip -->
+        <div class="no-print shrink-0 p-3 border-b" style="background: var(--bg-card); border-color: var(--border);">
+          <div class="grid grid-cols-4 gap-2 text-center">
+            <div class="rounded-lg py-1.5 px-1" style="background: var(--bg-page);">
+              <div class="text-[11px]" style="color: var(--text-muted);">总计</div>
+              <div id="stat-total" class="text-sm font-bold mt-0.5">0 件</div>
+              <div id="stat-total-yen" class="text-[11px] font-medium" style="color: var(--text-sub);">¥0</div>
+            </div>
+            <div class="rounded-lg py-1.5 px-1" style="background: var(--accent-rose-soft);">
+              <div class="text-[11px]" style="color: var(--accent-rose);">待买</div>
+              <div id="stat-todo" class="text-sm font-bold mt-0.5" style="color: var(--accent-rose);">0 件</div>
+              <div id="stat-todo-yen" class="text-[11px] font-medium" style="color: var(--accent-rose);">¥0</div>
+            </div>
+            <div class="rounded-lg py-1.5 px-1" style="background: var(--accent-teal-soft);">
+              <div class="text-[11px]" style="color: var(--accent-teal);">已买</div>
+              <div id="stat-bought" class="text-sm font-bold mt-0.5" style="color: var(--accent-teal);">0 件</div>
+              <div id="stat-bought-yen" class="text-[11px] font-medium" style="color: var(--accent-teal);">¥0</div>
+            </div>
+            <div class="rounded-lg py-1.5 px-1" style="background: var(--bg-page);">
+              <div class="text-[11px]" style="color: var(--text-muted);">未买到</div>
+              <div id="stat-missed" class="text-sm font-bold mt-0.5" style="color: var(--text-sub);">0 件</div>
+              <div id="stat-progress-pct" class="text-[11px]" style="color: var(--text-muted);">进度 0%</div>
+            </div>
+          </div>
+          <!-- Progress bar -->
+          <div class="mt-2 h-1.5 w-full rounded-full overflow-hidden" style="background: var(--bg-subtle);">
+            <div id="stat-progress-bar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: var(--accent-teal);"></div>
+          </div>
+        </div>
+
+        <!-- Search & Collapsible Multi-Dimensional Filters -->
+        <div class="no-print shrink-0 px-3 py-2.5 border-b space-y-2" style="background: var(--bg-card); border-color: var(--border);">
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="search-input" type="text" placeholder="搜展品名 / 摊位号 / 原作 / 作者 / 备注…" class="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border outline-none focus:ring-2 transition" style="background: var(--bg-page); border-color: var(--border); color: var(--text-main);" />
+              <button id="btn-clear-search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-full hover:opacity-75" style="color: var(--text-muted);" title="清除搜索">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <button id="btn-toggle-more-filters" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition" style="background: var(--bg-page); border-color: var(--border); color: var(--text-sub);">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+              <span>筛选</span>
+              <span id="active-filter-dot" class="hidden w-1.5 h-1.5 rounded-full" style="background: var(--accent-rose);"></span>
+            </button>
+          </div>
+
+          <!-- High-frequency quick chips (always visible) -->
+          <div class="flex flex-wrap items-center gap-1.5" id="quick-filter-row">
+            <button class="chip active" data-filter-group="status" data-value="全部">全部</button>
+            <button class="chip" data-filter-group="status" data-value="待买">待买</button>
+            <button class="chip" data-filter-group="status" data-value="已买">已买</button>
+            <button class="chip" data-filter-group="status" data-value="未买到">未买到</button>
+            <span class="mx-0.5 h-3.5 w-px shrink-0" style="background: var(--border);"></span>
+            <button class="chip active" data-filter-group="owner" data-value="全部">两人</button>
+            <button class="chip" data-filter-group="owner" data-value="我">我</button>
+            <button class="chip" data-filter-group="owner" data-value="朋友">朋友</button>
+            <span class="mx-0.5 h-3.5 w-px shrink-0" style="background: var(--border);"></span>
+            <button id="btn-mustbuy-only" class="chip" title="只看必买或限量/签绘">
+              <i data-lucide="flame" class="w-3 h-3"></i>
+              <span>必买/限量</span>
+            </button>
+          </div>
+
+          <!-- Collapsible detailed filters -->
+          <div id="more-filters-box" class="hidden pt-2 border-t space-y-2 text-xs" style="border-color: var(--border);">
+            <div class="flex items-start gap-2">
+              <span class="shrink-0 w-10 pt-1 text-[11px]" style="color: var(--text-muted);">馆区</span>
+              <div class="flex flex-wrap gap-1" id="filter-hall-chips"></div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="shrink-0 w-10 pt-1 text-[11px]" style="color: var(--text-muted);">日期</span>
+              <div class="flex flex-wrap gap-1" id="filter-day-chips"></div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="shrink-0 w-10 pt-1 text-[11px]" style="color: var(--text-muted);">类型</span>
+              <div class="flex flex-wrap gap-1" id="filter-type-chips"></div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="shrink-0 w-10 pt-1 text-[11px]" style="color: var(--text-muted);">方式</span>
+              <div class="flex flex-wrap gap-1" id="filter-sale-chips"></div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="shrink-0 w-10 pt-1 text-[11px]" style="color: var(--text-muted);">原作</span>
+              <div class="flex flex-wrap gap-1" id="filter-fandom-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- List Status & Sort Header -->
+        <div class="no-print shrink-0 px-3.5 py-2 flex items-center justify-between text-xs" style="color: var(--text-sub);">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="list-count-label" class="font-medium">当前显示 0 件</span>
+            <button id="btn-reset-filters" class="hidden text-[11px] underline hover:opacity-80" style="color: var(--accent-rose);">重置筛选</button>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <label for="sort-select" class="text-[11px]" style="color: var(--text-muted);">排序</label>
+            <select id="sort-select" class="text-xs rounded px-1.5 py-0.5 border outline-none" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);">
+              <option value="hall">按馆区摊位</option>
+              <option value="priority">必买优先</option>
+              <option value="price_desc">价格从高到低</option>
+              <option value="heat_desc">CPP 热度</option>
+              <option value="created_desc">最新添加</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Scrollable Item Cards -->
+        <div id="item-list-scroll" class="flex-1 overflow-y-auto px-3 pb-20 lg:pb-6 space-y-2.5">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- Right Panel: Interactive CP33 SVG Map -->
+      <section id="right-panel" class="no-print hidden lg:flex flex-1 flex-col min-w-0 relative dot-grid overflow-hidden">
+
+        <!-- Map Top Overlay Bar -->
+        <div class="absolute top-3 left-3 right-3 z-10 flex items-center justify-between pointer-events-none gap-2">
+          <div class="pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs shadow-sm border" style="background: rgba(255,255,255,0.92); border-color: var(--border); color: var(--text-main);">
+            <span class="w-2 h-2 rounded-full" style="background: var(--accent-teal);"></span>
+            <span class="font-medium">CP33 场馆示意图</span>
+            <span class="hidden sm:inline" style="color: var(--text-muted);">| 点击馆区筛选并查看摊位</span>
+          </div>
+
+          <div class="pointer-events-auto flex items-center gap-1.5">
+            <button id="btn-clear-map-filter" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-white shadow-sm hover:opacity-90 transition" style="background: var(--accent-teal);">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span id="clear-map-filter-label">取消选中馆</span>
+            </button>
+            <button id="btn-toggle-fullscreen-map" class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium shadow-sm border hover:opacity-90 transition" style="background: rgba(255,255,255,0.92); border-color: var(--border); color: var(--text-main);">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span id="fullscreen-map-label">全屏看图</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Map Legend (Bottom Left) -->
+        <div class="absolute bottom-16 lg:bottom-4 left-3 z-10 pointer-events-auto flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-lg text-[11px] shadow-sm border" style="background: rgba(255,255,255,0.92); border-color: var(--border); color: var(--text-sub);">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: #d1fae5; border: 1.5px solid #007862;"></span>
+            <span>有待买摊位</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: #ed425f;"></span>
+            <span>含必买/限量</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: #f1f5f9; border: 1.5px solid #cbd5e1;"></span>
+            <span>当前筛选无摊位</span>
+          </span>
+        </div>
+
+        <!-- Zoom Controls (Bottom Right) -->
+        <div class="absolute bottom-16 lg:bottom-4 right-3 z-10 flex flex-col gap-1.5">
+          <button id="btn-zoom-in" class="w-9 h-9 rounded-lg shadow-sm border flex items-center justify-center hover:opacity-90 transition" style="background: rgba(255,255,255,0.95); border-color: var(--border); color: var(--text-main);" title="放大">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-zoom-out" class="w-9 h-9 rounded-lg shadow-sm border flex items-center justify-center hover:opacity-90 transition" style="background: rgba(255,255,255,0.95); border-color: var(--border); color: var(--text-main);" title="缩小">
+            <i data-lucide="minus" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-zoom-reset" class="w-9 h-9 rounded-lg shadow-sm border flex items-center justify-center hover:opacity-90 transition" style="background: rgba(255,255,255,0.95); border-color: var(--border); color: var(--text-main);" title="适合屏幕">
+            <i data-lucide="scan" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Floating Hall Inspector Popover (when a hall is clicked) -->
+        <div id="hall-popover" class="hidden absolute top-14 right-3 z-20 w-72 max-w-[calc(100%-24px)] max-h-[60vh] flex flex-col rounded-xl shadow-lg border overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+          <div class="px-3 py-2.5 border-b flex items-center justify-between" style="background: var(--bg-page); border-color: var(--border);">
+            <div>
+              <div id="popover-hall-title" class="text-sm font-bold">壹馆 1.1H</div>
+              <div id="popover-hall-sub" class="text-[11px]" style="color: var(--text-muted);">待买 0 件 · ¥0</div>
+            </div>
+            <button id="btn-close-popover" class="p-1 rounded-lg hover:opacity-75" style="color: var(--text-sub);">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="popover-booth-list" class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs">
+            <!-- Rendered via JS -->
+          </div>
+        </div>
+
+        <!-- Interactive SVG Canvas Viewport -->
+        <div id="map-viewport" class="w-full h-full cursor-grab active:cursor-grabbing select-none flex items-center justify-center overflow-hidden">
+          <svg id="venue-svg" viewBox="0 0 1000 760" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="110%">
+                <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1e293b" flood-opacity="0.08" />
+              </filter>
+            </defs>
+
+            <g id="map-pan-zoom-layer">
+              <!-- Outer Road Labels -->
+              <text x="500" y="34" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" letter-spacing="4">崧 泽 大 道</text>
+              <text x="500" y="742" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" letter-spacing="4">盈 港 东 路</text>
+              <text x="36" y="385" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" writing-mode="tb" letter-spacing="6">诸光路</text>
+              <text x="964" y="385" text-anchor="middle" font-size="13" font-weight="600" fill="#94a3b8" writing-mode="tb" letter-spacing="6">涞港路</text>
+
+              <!-- Venue Outer Clover Outline -->
+              <rect x="68" y="54" width="864" height="660" rx="34" fill="#ffffff" fill-opacity="0.55" stroke="#dce3ec" stroke-width="2" stroke-dasharray="6 5" />
+
+              <!-- Plazas & Entrance Halls (Visual Reference Only) -->
+              <rect x="430" y="64" width="140" height="26" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
+              <text x="500" y="81" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">北广场</text>
+
+              <rect x="430" y="676" width="140" height="28" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
+              <text x="500" y="694" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">南广场</text>
+
+              <rect x="78" y="344" width="38" height="84" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
+              <text x="97" y="390" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b" writing-mode="tb">西登录厅</text>
+
+              <rect x="884" y="344" width="38" height="84" rx="8" fill="#eef2f6" stroke="#d5dde6" stroke-width="1" />
+              <text x="903" y="390" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b" writing-mode="tb">东登录厅</text>
+
+              <!-- Central Plaza -->
+              <polygon points="500,322 574,386 500,450 426,386" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+              <text x="500" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="#64748b">中央广场</text>
+              <text x="500" y="399" text-anchor="middle" font-size="10" fill="#94a3b8">换乘 / 餐饮休息</text>
+
+              <!-- Connecting Corridors -->
+              <line x1="500" y1="210" x2="500" y2="322" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
+              <line x1="500" y1="450" x2="500" y2="668" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
+              <line x1="122" y1="386" x2="426" y2="386" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
+              <line x1="574" y1="386" x2="878" y2="386" stroke="#dce3ec" stroke-width="8" stroke-linecap="round" />
+
+              <!-- ================= HALLS ================= -->
+              <!-- 北厅 NH -->
+              <g class="hall-group" data-hall="北厅 NH" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="385" y="104" width="230" height="96" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="403" y="132" font-size="15" font-weight="700" fill="#202c41">北厅 NH</text>
+                <text x="403" y="152" font-size="11" fill="#64748b">主舞台 / 官方专区 / 综合区</text>
+                <g class="hall-badge-slot" transform="translate(598, 122)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="381" y="100" width="238" height="104" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- 壹馆 1.1H (Upper Left - Top) -->
+              <g class="hall-group" data-hall="壹 1.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="132" y="114" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="150" y="142" font-size="15" font-weight="700" fill="#202c41">壹馆 1.1H</text>
+                <text x="150" y="160" font-size="11" fill="#64748b">片区：A-C · 创 · L-Q · D-I</text>
+                <g class="subzone-pills" transform="translate(150, 174)">
+                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">A-C</text>
+                  <rect x="48" y="0" width="32" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="64" y="14" text-anchor="middle" font-size="10" fill="#64748b">创</text>
+                  <rect x="86" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="107" y="14" text-anchor="middle" font-size="10" fill="#64748b">L-Q</text>
+                  <rect x="134" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="155" y="14" text-anchor="middle" font-size="10" fill="#64748b">D-I</text>
+                </g>
+                <g class="hall-badge-slot" transform="translate(338, 132)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="110" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- 贰馆 2.1H (Upper Left - Lower) -->
+              <g class="hall-group" data-hall="贰 2.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="132" y="244" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="150" y="272" font-size="15" font-weight="700" fill="#202c41">贰馆 2.1H</text>
+                <text x="150" y="290" font-size="11" fill="#64748b">片区：A-F · M-R · S-X · G-L</text>
+                <g class="subzone-pills" transform="translate(150, 304)">
+                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">A-F</text>
+                  <rect x="47" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="68" y="14" text-anchor="middle" font-size="10" fill="#64748b">M-R</text>
+                  <rect x="94" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="115" y="14" text-anchor="middle" font-size="10" fill="#64748b">S-X</text>
+                  <rect x="141" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="162" y="14" text-anchor="middle" font-size="10" fill="#64748b">G-L</text>
+                </g>
+                <g class="hall-badge-slot" transform="translate(338, 262)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="240" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- 叁馆 3H (Bottom Left - Upper) -->
+              <g class="hall-group" data-hall="叁 3H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="132" y="414" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="150" y="442" font-size="15" font-weight="700" fill="#202c41">叁馆 3H</text>
+                <text x="150" y="460" font-size="11" fill="#64748b">片区：U-N · H-A · Z-V · M-I</text>
+                <g class="subzone-pills" transform="translate(150, 474)">
+                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">U-N</text>
+                  <rect x="47" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="68" y="14" text-anchor="middle" font-size="10" fill="#64748b">H-A</text>
+                  <rect x="94" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="115" y="14" text-anchor="middle" font-size="10" fill="#64748b">Z-V</text>
+                  <rect x="141" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="162" y="14" text-anchor="middle" font-size="10" fill="#64748b">M-I</text>
+                </g>
+                <g class="hall-badge-slot" transform="translate(338, 432)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="410" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- 肆馆 4.1H (Bottom Left - Lower) -->
+              <g class="hall-group" data-hall="肆 4.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="132" y="544" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="150" y="572" font-size="15" font-weight="700" fill="#202c41">肆馆 4.1H</text>
+                <text x="150" y="590" font-size="11" fill="#64748b">片区：I-A · M-J · V-N · Z-W</text>
+                <g class="subzone-pills" transform="translate(150, 604)">
+                  <rect x="0" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="21" y="14" text-anchor="middle" font-size="10" fill="#64748b">I-A</text>
+                  <rect x="47" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="68" y="14" text-anchor="middle" font-size="10" fill="#64748b">M-J</text>
+                  <rect x="94" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="115" y="14" text-anchor="middle" font-size="10" fill="#64748b">V-N</text>
+                  <rect x="141" y="0" width="42" height="20" rx="5" fill="#ffffff" stroke="#e2e8f0" />
+                  <text x="162" y="14" text-anchor="middle" font-size="10" fill="#64748b">Z-W</text>
+                </g>
+                <g class="hall-badge-slot" transform="translate(338, 562)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="128" y="540" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- 捌馆 8.1H (Upper Right - Top) -->
+              <g class="hall-group" data-hall="捌 8.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="646" y="114" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="664" y="142" font-size="15" font-weight="700" fill="#202c41">捌馆 8.1H</text>
+                <text x="664" y="162" font-size="11" fill="#64748b">同人综合 / 专区摊位</text>
+                <g class="hall-badge-slot" transform="translate(852, 132)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="110" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- 柒馆 7.1H (Upper Right - Lower) -->
+              <g class="hall-group" data-hall="柒 7.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="646" y="244" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="664" y="272" font-size="15" font-weight="700" fill="#202c41">柒馆 7.1H</text>
+                <text x="664" y="292" font-size="11" fill="#64748b">同人综合 / 专区摊位</text>
+                <g class="hall-badge-slot" transform="translate(852, 262)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="240" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- CPA 6.1H (Bottom Right - Upper) -->
+              <g class="hall-group" data-hall="CPA 6.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="646" y="414" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="664" y="442" font-size="15" font-weight="700" fill="#202c41">CPA 6.1H</text>
+                <text x="664" y="462" font-size="11" fill="#64748b">陆馆 · 企业展商 / IP 官摊</text>
+                <g class="hall-badge-slot" transform="translate(852, 432)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="410" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+
+              <!-- CPB 5.1H (Bottom Right - Lower) -->
+              <g class="hall-group" data-hall="CPB 5.1H" filter="url(#cardShadow)">
+                <rect class="hall-rect" x="646" y="544" width="222" height="114" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+                <text x="664" y="572" font-size="15" font-weight="700" fill="#202c41">CPB 5.1H</text>
+                <text x="664" y="592" font-size="11" fill="#64748b">伍馆 · 企业展商 / 衍生周边</text>
+                <g class="hall-badge-slot" transform="translate(852, 562)"></g>
+                <rect class="hall-focus-ring hidden pulse-ring" x="642" y="540" width="230" height="122" rx="16" fill="none" stroke="#ed425f" stroke-width="3" />
+              </g>
+            </g>
+          </svg>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t grid grid-cols-2" style="background: var(--bg-card); border-color: var(--border);">
+      <button id="mobile-tab-list" class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium" style="color: var(--accent-teal);">
+        <i data-lucide="list-checks" class="w-5 h-5"></i>
+        <span>购物清单</span>
+      </button>
+      <button id="mobile-tab-map" class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium" style="color: var(--text-muted);">
+        <i data-lucide="map" class="w-5 h-5"></i>
+        <span>场馆地图</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= MODAL: ADD / EDIT ITEM ================= -->
+  <div id="modal-item" class="no-print hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-lg max-h-[90vh] rounded-2xl shadow-xl border flex flex-col overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+      <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <h2 id="modal-item-title" class="text-base font-bold">添加展品</h2>
+        <button id="btn-close-item-modal" class="p-1 rounded-lg hover:opacity-75" style="color: var(--text-sub);">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="item-form" class="flex-1 overflow-y-auto p-4 space-y-3.5 text-sm">
+        <input type="hidden" id="field-id" />
+
+        <!-- Layer 1: Quick Entry -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">馆区 *</label>
+            <select id="field-hall" required class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
+              <option value="北厅 NH">北厅 NH</option>
+              <option value="壹 1.1H" selected>壹馆 1.1H</option>
+              <option value="贰 2.1H">贰馆 2.1H</option>
+              <option value="叁 3H">叁馆 3H</option>
+              <option value="肆 4.1H">肆馆 4.1H</option>
+              <option value="CPB 5.1H">CPB 5.1H（伍）</option>
+              <option value="CPA 6.1H">CPA 6.1H（陆）</option>
+              <option value="柒 7.1H">柒馆 7.1H</option>
+              <option value="捌 8.1H">捌馆 8.1H</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">摊位号 *</label>
+            <input id="field-booth" type="text" required placeholder="如 C08、戊25、16" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">展品名称 *</label>
+          <input id="field-name" type="text" required placeholder="如：某某插画集 / 双闪吧唧套组" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">单价 (¥)</label>
+            <input id="field-price" type="number" min="0" step="0.01" placeholder="0" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">数量</label>
+            <input id="field-qty" type="number" min="1" step="1" value="1" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">类型</label>
+            <select id="field-type" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
+              <option value="本子">本子</option>
+              <option value="谷子">谷子</option>
+              <option value="无料">无料</option>
+              <option value="打卡">打卡</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">购买日期</label>
+            <select id="field-day" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
+              <option value="双日">双日</option>
+              <option value="day1">day1</option>
+              <option value="day2">day2</option>
+              <option value="布展日">布展日</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">谁买</label>
+            <select id="field-owner" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
+              <option value="我">我</option>
+              <option value="朋友">朋友</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">优先级</label>
+            <select id="field-priority" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
+              <option value="想要">想要</option>
+              <option value="必买">必买</option>
+              <option value="随缘">随缘</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 pt-1">
+          <label class="inline-flex items-center gap-1.5 text-xs cursor-pointer select-none">
+            <input id="field-limited" type="checkbox" class="rounded accent-[#ed425f]" />
+            <span>限量 / 签绘</span>
+          </label>
+          <div class="flex items-center gap-2 text-xs">
+            <span style="color: var(--text-sub);">状态：</span>
+            <select id="field-status" class="px-2 py-1 rounded border text-xs outline-none" style="background: var(--bg-page); border-color: var(--border);">
+              <option value="待买">待买</option>
+              <option value="已买">已买</option>
+              <option value="未买到">未买到</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">展品图片（支持多选，上传后首页直接预览）</label>
+          <input id="field-images" type="file" accept="image/*" multiple class="block w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:cursor-pointer" />
+          <div id="field-images-preview" class="flex flex-wrap gap-2 mt-2"></div>
+        </div>
+
+        <!-- Layer 2: Collapsible Details -->
+        <div class="pt-2 border-t" style="border-color: var(--border);">
+          <button type="button" id="btn-toggle-extra-fields" class="w-full flex items-center justify-between py-1.5 text-xs font-medium" style="color: var(--accent-warm);">
+            <span>展开详细信息（场取截止、备货量、原作/作者、封面图等）</span>
+            <i id="extra-fields-chevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform"></i>
+          </button>
+
+          <div id="extra-fields-box" class="hidden mt-3 space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">售卖方式</label>
+                <select id="field-sale-mode" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
+                  <option value="不指定">不指定</option>
+                  <option value="场贩">场贩</option>
+                  <option value="场取">场取</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">场取截止</label>
+                <input id="field-pickup-deadline" type="text" placeholder="如 day1 14:00" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">开摊时间</label>
+                <input id="field-open-time" type="text" placeholder="如 10:00" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">day1 备货</label>
+                <input id="field-stock-d1" type="number" min="0" placeholder="选填" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">day2 备货</label>
+                <input id="field-stock-d2" type="number" min="0" placeholder="选填" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">原作 / Fandom</label>
+                <input id="field-fandom" type="text" placeholder="选填" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">作者 / 社团</label>
+                <input id="field-author" type="text" placeholder="选填" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">CPP 热度</label>
+                <input id="field-heat" type="number" min="0" placeholder="0" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">摊宣链接</label>
+              <input id="field-link" type="url" placeholder="https://…" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">备注（特典、限购、排队提示等）</label>
+              <textarea id="field-note" rows="2" placeholder="选填，支持记录限购数量或无料领取条件" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none resize-none" style="background: var(--bg-page); border-color: var(--border);"></textarea>
+            </div>
+
+          </div>
+        </div>
+      </form>
+
+      <div class="px-4 py-3 border-t flex items-center justify-between gap-2" style="background: var(--bg-page); border-color: var(--border);">
+        <button type="button" id="btn-delete-item" class="hidden px-3 py-1.5 rounded-lg text-xs font-medium border hover:opacity-80 transition" style="border-color: #fecdd3; background: #fff1f2; color: #e11d48;">
+          删除展品
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" id="btn-cancel-item" class="px-3.5 py-1.5 rounded-lg text-xs font-medium border" style="background: var(--bg-card); border-color: var(--border); color: var(--text-sub);">
+            取消
+          </button>
+          <button type="submit" form="item-form" class="px-4 py-1.5 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-95 transition" style="background: var(--accent-teal);">
+            保存展品
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: IMPORT / EXPORT CENTER ================= -->
+  <div id="modal-io" class="no-print hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-lg max-h-[90vh] rounded-2xl shadow-xl border flex flex-col overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+      <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <h2 class="text-base font-bold">导入与导出中心</h2>
+        <button id="btn-close-io-modal" class="p-1 rounded-lg hover:opacity-75" style="color: var(--text-sub);">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-4 pt-3 flex gap-4 border-b overflow-x-auto" style="border-color: var(--border);">
+        <button id="io-tab-excel" class="pb-2 px-1 text-xs font-semibold border-b-2 transition whitespace-nowrap" style="border-color: var(--accent-teal); color: var(--accent-teal);">Excel / CSV 导入</button>
+        <button id="io-tab-paste" class="pb-2 px-1 text-xs font-medium border-b-2 border-transparent transition whitespace-nowrap" style="color: var(--text-sub);">快捷粘贴</button>
+        <button id="io-tab-file" class="pb-2 px-1 text-xs font-medium border-b-2 border-transparent transition whitespace-nowrap" style="color: var(--text-sub);">JSON 同步</button>
+        <button id="io-tab-export" class="pb-2 px-1 text-xs font-medium border-b-2 border-transparent transition whitespace-nowrap" style="color: var(--text-sub);">导出</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 text-xs space-y-3">
+        <!-- Tab 1: Excel / CSV Import (CPP Wishlist & Custom) -->
+        <div id="io-panel-excel" class="space-y-3">
+          <div class="p-3 rounded-xl border space-y-2.5" style="background: var(--bg-page); border-color: var(--border);">
+            <div class="font-semibold flex items-center gap-1.5">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4" style="color: var(--accent-teal);"></i>
+              <span>直接导入 CPP 心愿单 Excel（.xlsx / .xls / .csv）</span>
+            </div>
+            <p class="leading-relaxed" style="color: var(--text-sub);">
+              自动跳过顶部展会标题行，识别「摊位号、展品名称、类型、热度、筹备状态、原作、社团名称」，自动拆解馆区与连摊（如 <code>壹S37壹S38</code>）、识别日期（如 <code>12-27 → day2</code>）并归类无料/本子/谷子/打卡。
+            </p>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div class="flex items-center gap-2">
+                <span style="color: var(--text-muted);">归属：</span>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input type="radio" name="excel-import-owner" value="我" checked />
+                  <span>我</span>
+                </label>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input type="radio" name="excel-import-owner" value="朋友" />
+                  <span>朋友</span>
+                </label>
+              </div>
+              <div class="flex items-center gap-2">
+                <span style="color: var(--text-muted);">方式：</span>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input type="radio" name="excel-import-mode" value="merge" checked />
+                  <span>合并去重</span>
+                </label>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input type="radio" name="excel-import-mode" value="replace" />
+                  <span>覆盖</span>
+                </label>
+              </div>
+            </div>
+
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" style="color: var(--text-sub);">
+              <input id="chk-excel-clear-samples" type="checkbox" checked class="rounded accent-[#007862]" />
+              <span>导入时自动清除内置示例摊位</span>
+            </label>
+
+            <!-- Dropzone -->
+            <label id="excel-dropzone" for="input-import-excel" class="mt-1 flex flex-col items-center justify-center gap-1.5 p-5 rounded-xl border-2 border-dashed cursor-pointer transition hover:opacity-90" style="background: var(--bg-card); border-color: var(--accent-teal);">
+              <i data-lucide="upload-cloud" class="w-6 h-6" style="color: var(--accent-teal);"></i>
+              <span class="font-semibold" style="color: var(--text-main);">点击选择或拖拽 Excel / CSV 文件到这里</span>
+              <span class="text-[11px]" style="color: var(--text-muted);">支持 .xlsx / .xls / .csv（如《我的心愿单列表.xlsx》）</span>
+              <input id="input-import-excel" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Parsed Preview Box -->
+          <div id="excel-preview-box" class="hidden p-3 rounded-xl border space-y-2.5" style="background: var(--accent-teal-soft); border-color: var(--accent-teal);">
+            <div class="flex items-center justify-between gap-2">
+              <div id="excel-preview-summary" class="font-semibold" style="color: var(--accent-teal);">已识别 0 条展品</div>
+              <button type="button" id="btn-cancel-excel-preview" class="text-[11px] underline" style="color: var(--text-sub);">重选</button>
+            </div>
+            <div id="excel-preview-meta" class="text-[11px]" style="color: var(--text-sub);"></div>
+            <div id="excel-preview-list" class="max-h-36 overflow-y-auto space-y-1 pr-1"></div>
+            <div class="flex justify-end pt-1">
+              <button type="button" id="btn-confirm-excel-import" class="px-4 py-1.5 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-95 transition" style="background: var(--accent-teal);">
+                确认导入到清单
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Paste Import -->
+        <div id="io-panel-paste" class="hidden space-y-3">
+          <p style="color: var(--text-sub);">每行一条，支持自动识别<strong>馆区、摊位号、名称、价格、必买/限量、朋友</strong>。可直接粘贴群聊记录或表格行：</p>
+          <textarea id="paste-import-textarea" rows="6" placeholder="示例：&#10;壹C08 星河插画集 65 必买&#10;贰A12 双闪吧唧套组 35 朋友 限量&#10;CPB16 官方限定立牌 88 day1" class="w-full p-2.5 rounded-lg border text-xs outline-none font-mono" style="background: var(--bg-page); border-color: var(--border);"></textarea>
+          <div class="flex items-center justify-between">
+            <span style="color: var(--text-muted);">未写馆区时默认归入「壹 1.1H」</span>
+            <button id="btn-run-paste-import" class="px-4 py-1.5 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-95" style="background: var(--accent-teal);">
+              解析并批量加入
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 3: JSON Sync -->
+        <div id="io-panel-file" class="hidden space-y-3">
+          <div class="p-3 rounded-xl border space-y-2" style="background: var(--bg-page); border-color: var(--border);">
+            <div class="font-semibold">导入 JSON（支持本工具备份 &amp; 同人展购物清单 JSON）</div>
+            <p style="color: var(--text-sub);">与朋友互传 JSON 文件即可合并清单；系统会自动把旧版「伍/陆」馆映射到 CPB/CPA。</p>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="json-import-mode" value="merge" checked />
+                <span>合并追加</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="json-import-mode" value="replace" />
+                <span>覆盖当前清单</span>
+              </label>
+            </div>
+            <input id="input-import-json" type="file" accept=".json,application/json" class="block w-full text-xs pt-1" />
+          </div>
+        </div>
+
+        <!-- Tab 4: Export -->
+        <div id="io-panel-export" class="hidden space-y-2.5">
+          <button id="btn-export-json" class="w-full p-3 rounded-xl border flex items-center justify-between hover:opacity-90 transition text-left" style="background: var(--bg-page); border-color: var(--border);">
+            <div>
+              <div class="font-semibold">导出 JSON 备份（发给朋友同步推荐）</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">包含全部字段与封面图，朋友导入即可同步</div>
+            </div>
+            <i data-lucide="file-json" class="w-5 h-5 shrink-0" style="color: var(--accent-teal);"></i>
+          </button>
+
+          <button id="btn-export-csv" class="w-full p-3 rounded-xl border flex items-center justify-between hover:opacity-90 transition text-left" style="background: var(--bg-page); border-color: var(--border);">
+            <div>
+              <div class="font-semibold">导出 Excel 表格 (.csv)</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">UTF-8 BOM 编码，Excel / Numbers 直接打开不乱码</div>
+            </div>
+            <i data-lucide="file-spreadsheet" class="w-5 h-5 shrink-0" style="color: var(--accent-warm);"></i>
+          </button>
+
+          <button id="btn-export-png-2" class="w-full p-3 rounded-xl border flex items-center justify-between hover:opacity-90 transition text-left" style="background: var(--bg-page); border-color: var(--border);">
+            <div>
+              <div class="font-semibold">保存当前摊位图 (.png)</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">导出带待买计数与必买红点的场馆图，方便设为锁屏</div>
+            </div>
+            <i data-lucide="image-down" class="w-5 h-5 shrink-0" style="color: var(--accent-rose);"></i>
+          </button>
+
+          <button id="btn-export-print" class="w-full p-3 rounded-xl border flex items-center justify-between hover:opacity-90 transition text-left" style="background: var(--bg-page); border-color: var(--border);">
+            <div>
+              <div class="font-semibold">打印 / 另存为 PDF 清单</div>
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">自动隐藏地图与按钮，输出整洁可打印清单</div>
+            </div>
+            <i data-lucide="printer" class="w-5 h-5 shrink-0" style="color: var(--text-sub);"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Quick Card Image Uploader -->
+  <input id="quick-card-image-input" type="file" accept="image/*" multiple class="hidden" />
+
+  <!-- ================= IMAGE LIGHTBOX ================= -->
+  <div id="modal-lightbox" class="no-print hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="relative max-w-3xl max-h-[88vh] flex flex-col items-center">
+      <div class="relative flex items-center justify-center">
+        <button id="btn-lightbox-prev" type="button" class="hidden absolute -left-3 sm:-left-11 z-10 w-9 h-9 rounded-full bg-white/95 text-gray-800 shadow-lg flex items-center justify-center hover:scale-105 transition" title="上一张">
+          <i data-lucide="chevron-left" class="w-5 h-5"></i>
+        </button>
+        <img id="lightbox-img" src="" alt="封面预览" class="max-w-full max-h-[78vh] rounded-xl shadow-2xl object-contain bg-white" />
+        <button id="btn-lightbox-next" type="button" class="hidden absolute -right-3 sm:-right-11 z-10 w-9 h-9 rounded-full bg-white/95 text-gray-800 shadow-lg flex items-center justify-center hover:scale-105 transition" title="下一张">
+          <i data-lucide="chevron-right" class="w-5 h-5"></i>
+        </button>
+        <button id="btn-close-lightbox" type="button" class="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-gray-800 shadow-lg flex items-center justify-center hover:scale-105 transition" title="关闭预览">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="lightbox-caption" class="mt-2.5 px-3 py-1 rounded-full text-xs font-medium text-white bg-black/65 max-w-full truncate"></div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST ================= -->
+  <div id="toast-box" class="no-print fixed top-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ================= CONSTANTS =================
+      const HALLS = [
+        '北厅 NH', '壹 1.1H', '贰 2.1H', '叁 3H', '肆 4.1H',
+        'CPB 5.1H', 'CPA 6.1H', '柒 7.1H', '捌 8.1H'
+      ];
+      const HALL_SHORT = {
+        '北厅 NH': '北厅',
+        '壹 1.1H': '壹',
+        '贰 2.1H': '贰',
+        '叁 3H': '叁',
+        '肆 4.1H': '肆',
+        'CPB 5.1H': 'CPB',
+        'CPA 6.1H': 'CPA',
+        '柒 7.1H': '柒',
+        '捌 8.1H': '捌'
+      };
+      const DAYS = ['全部', '双日', 'day1', 'day2', '布展日'];
+      const TYPES = ['全部', '本子', '谷子', '无料', '打卡'];
+      const SALE_MODES = ['全部', '场贩', '场取'];
+
+      const SAMPLE_ITEMS = [
+        {
+          id: 'sample_1', isSample: true,
+          hall: '壹 1.1H', booth: 'C08', name: '《冬日漫游》全彩插画集',
+          price: 68, qty: 1, type: '本子', status: '待买', owner: '我',
+          day: 'day1', priority: '必买', limited: true,
+          saleMode: '场贩', pickupDeadline: '', openTime: '10:00',
+          stockD1: 80, stockD2: 40, fandom: '原创', author: '白昼社',
+          heat: 1240, link: '', note: '前50名送透卡，开馆先冲', images: [], createdAt: 1735000001
+        },
+        {
+          id: 'sample_2', isSample: true,
+          hall: '贰 2.1H', booth: 'A14', name: '双闪吧唧套组（4枚入）',
+          price: 52, qty: 2, type: '谷子', status: '待买', owner: '朋友',
+          day: '双日', priority: '必买', limited: false,
+          saleMode: '场取', pickupDeadline: 'day1 14:30', openTime: '10:30',
+          stockD1: '', stockD2: '', fandom: '热门番剧', author: '糖霜工坊',
+          heat: 890, link: '', note: '已预售，报尾号4821场取', images: [], createdAt: 1735000002
+        },
+        {
+          id: 'sample_3', isSample: true,
+          hall: '叁 3H', booth: 'H05', name: '纪念明信片无料',
+          price: 0, qty: 1, type: '无料', status: '已买', owner: '我',
+          day: 'day1', priority: '想要', limited: false,
+          saleMode: '场贩', pickupDeadline: '', openTime: '11:00',
+          stockD1: 100, stockD2: '', fandom: '同人专区', author: '阿橘',
+          heat: 320, link: '', note: '出示关注或互换无料领取', images: [], createdAt: 1735000003
+        },
+        {
+          id: 'sample_4', isSample: true,
+          hall: '肆 4.1H', booth: 'M12', name: '亚克力流沙麻将挂件',
+          price: 45, qty: 1, type: '谷子', status: '待买', owner: '朋友',
+          day: 'day2', priority: '想要', limited: true,
+          saleMode: '场贩', pickupDeadline: '', openTime: '10:00',
+          stockD1: 30, stockD2: 30, fandom: '游戏同人', author: '星屑屋',
+          heat: 610, link: '', note: '每人限购2个', images: [], createdAt: 1735000004
+        },
+        {
+          id: 'sample_5', isSample: true,
+          hall: 'CPB 5.1H', booth: '16', name: '场限纪念色纸 + 集章打卡',
+          price: 38, qty: 1, type: '打卡', status: '待买', owner: '我',
+          day: '双日', priority: '随缘', limited: false,
+          saleMode: '场贩', pickupDeadline: '', openTime: '09:30',
+          stockD1: '', stockD2: '', fandom: '官方企划', author: '官方摊位',
+          heat: 1580, link: '', note: '顺路逛企业馆时盖章', images: [], createdAt: 1735000005
+        },
+        {
+          id: 'sample_6', isSample: true,
+          hall: '捌 8.1H', booth: 'B22', name: '长篇小说合志《夜航船》',
+          price: 75, qty: 1, type: '本子', status: '待买', owner: '朋友',
+          day: 'day1', priority: '必买', limited: true,
+          saleMode: '场贩', pickupDeadline: '', openTime: '10:00',
+          stockD1: 50, stockD2: 20, fandom: '小说合志', author: '南风企划组',
+          heat: 940, link: '', note: '含签绘抽选券', images: [], createdAt: 1735000006
+        }
+      ];
+
+      // ================= STATE =================
+      const state = {
+        items: [],
+        filters: {
+          search: '',
+          status: '全部',
+          owner: '全部',
+          hall: '全部',
+          day: '全部',
+          type: '全部',
+          saleMode: '全部',
+          fandom: '全部',
+          mustBuyOnly: false
+        },
+        sortBy: 'hall',
+        selectedItemId: null,
+        selectedHall: null, // synced with map click & popover
+        theme: 'warm',
+        mobileTab: 'list',
+        mapFullscreen: false,
+        mapTransform: { x: 0, y: 0, scale: 1 },
+        editingImages: [], // temporary array of DataURLs for open modal
+        pendingExcelImport: null, // { items, detectedDay, metaText }
+        quickUploadTargetId: null,
+        lightbox: { itemId: null, index: 0 }
+      };
+
+      // ================= INDEXEDDB + LOCALSTORAGE PERSISTENCE =================
+      const DB_NAME = 'cp33_fusion_db_v1';
+      const STORE_NAME = 'app_state';
+      const LS_KEY = 'cp33_fusion_items_fallback_v1';
+      const LS_THEME_KEY = 'cp33_fusion_theme_v1';
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+          try {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      async function saveItemsToStorage(items) {
+        try {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(items, 'items');
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (err) {
+          try {
+            localStorage.setItem(LS_KEY, JSON.stringify(items));
+          } catch (e) {
+            // Storage quota exceeded or blocked
+          }
+        }
+      }
+
+      async function loadItemsFromStorage() {
+        try {
+          const db = await openDB();
+          const data = await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).get('items');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          if (Array.isArray(data)) return data;
+        } catch (err) {
+          // fallback
+        }
+        try {
+          const raw = localStorage.getItem(LS_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+          }
+        } catch (e) {
+          // ignore
+        }
+        return null;
+      }
+
+      // ================= HELPERS =================
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function normalizeHall(raw) {
+        if (!raw) return '壹 1.1H';
+        const s = String(raw).trim().toUpperCase();
+        if (s.includes('NH') || s.includes('北')) return '北厅 NH';
+        if (s.includes('壹') || s.startsWith('1')) return '壹 1.1H';
+        if (s.includes('贰') || s.startsWith('2')) return '贰 2.1H';
+        if (s.includes('叁') || s.startsWith('3')) return '叁 3H';
+        if (s.includes('肆') || s.startsWith('4')) return '肆 4.1H';
+        if (s.includes('CPB') || s.includes('伍') || s.startsWith('5')) return 'CPB 5.1H';
+        if (s.includes('CPA') || s.includes('陆') || s.startsWith('6')) return 'CPA 6.1H';
+        if (s.includes('柒') || s.startsWith('7')) return '柒 7.1H';
+        if (s.includes('捌') || s.startsWith('8')) return '捌 8.1H';
+        return '壹 1.1H';
+      }
+
+      function formatYen(num) {
+        const n = Number(num) || 0;
+        return Number.isInteger(n) ? `¥${n}` : `¥${n.toFixed(1)}`;
+      }
+
+      function showToast(msg, type = 'info') {
+        const box = document.getElementById('toast-box');
+        const el = document.createElement('div');
+        const bg = type === 'success' ? '#007862' : type === 'error' ? '#e11d48' : '#202c41';
+        el.className = 'px-3.5 py-2 rounded-full text-xs font-medium text-white shadow-lg transition-all duration-200';
+        el.style.background = bg;
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-6px)';
+          setTimeout(() => el.remove(), 220);
+        }, 2200);
+      }
+
+      function compressImageFile(file) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 900;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                else { w = Math.round(w * maxDim / h); h = maxDim; }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.78));
+            };
+            img.onerror = () => resolve(e.target.result);
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // ================= FILTERING & SORTING =================
+      function getFilteredItems() {
+        const f = state.filters;
+        const q = f.search.trim().toLowerCase();
+
+        const filtered = state.items.filter((item) => {
+          if (f.status !== '全部' && item.status !== f.status) return false;
+          if (f.owner !== '全部' && item.owner !== f.owner) return false;
+          if (f.hall !== '全部' && item.hall !== f.hall) return false;
+          if (f.day !== '全部' && item.day !== f.day) return false;
+          if (f.type !== '全部' && item.type !== f.type) return false;
+          if (f.saleMode !== '全部' && item.saleMode !== f.saleMode) return false;
+          if (f.fandom !== '全部') {
+            const itemFandom = (item.fandom || '').trim() || '未填';
+            if (itemFandom !== f.fandom) return false;
+          }
+          if (f.mustBuyOnly && !(item.priority === '必买' || item.limited)) return false;
+
+          if (q) {
+            const hay = [
+              item.name, item.booth, item.hall, item.fandom,
+              item.author, item.note, item.type, item.owner, item.priority
+            ].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const priorityRank = { '必买': 0, '想要': 1, '随缘': 2 };
+        const statusRank = { '待买': 0, '未买到': 1, '已买': 2 };
+
+        filtered.sort((a, b) => {
+          // Always push bought items to bottom unless sorting by created
+          if (state.sortBy !== 'created_desc' && statusRank[a.status] !== statusRank[b.status]) {
+            return statusRank[a.status] - statusRank[b.status];
+          }
+          if (state.sortBy === 'hall') {
+            const ha = HALLS.indexOf(a.hall);
+            const hb = HALLS.indexOf(b.hall);
+            if (ha !== hb) return ha - hb;
+            return String(a.booth).localeCompare(String(b.booth), 'zh-CN', { numeric: true });
+          }
+          if (state.sortBy === 'priority') {
+            const pa = priorityRank[a.priority] ?? 1;
+            const pb = priorityRank[b.priority] ?? 1;
+            if (pa !== pb) return pa - pb;
+            if (a.limited !== b.limited) return a.limited ? -1 : 1;
+            return (Number(b.heat) || 0) - (Number(a.heat) || 0);
+          }
+          if (state.sortBy === 'price_desc') {
+            return ((Number(b.price) || 0) * (Number(b.qty) || 1)) - ((Number(a.price) || 0) * (Number(a.qty) || 1));
+          }
+          if (state.sortBy === 'heat_desc') {
+            return (Number(b.heat) || 0) - (Number(a.heat) || 0);
+          }
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+
+        return filtered;
+      }
+
+      // ================= RENDERING =================
+      function renderAll() {
+        renderSampleBanner();
+        renderStats();
+        renderFilterChips();
+        const filtered = getFilteredItems();
+        renderList(filtered);
+        renderMap(filtered);
+        renderHallPopover(filtered);
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderSampleBanner() {
+        const hasSample = state.items.some((i) => i.isSample);
+        document.getElementById('sample-banner').classList.toggle('hidden', !hasSample);
+      }
+
+      function renderStats() {
+        let totalCount = 0, totalYen = 0;
+        let todoCount = 0, todoYen = 0;
+        let boughtCount = 0, boughtYen = 0;
+        let missedCount = 0;
+
+        state.items.forEach((item) => {
+          const qty = Math.max(1, Number(item.qty) || 1);
+          const sub = (Number(item.price) || 0) * qty;
+          totalCount += qty;
+          totalYen += sub;
+          if (item.status === '待买') { todoCount += qty; todoYen += sub; }
+          else if (item.status === '已买') { boughtCount += qty; boughtYen += sub; }
+          else if (item.status === '未买到') { missedCount += qty; }
+        });
+
+        const pct = totalCount > 0 ? Math.round((boughtCount / totalCount) * 100) : 0;
+
+        document.getElementById('stat-total').textContent = `${totalCount} 件`;
+        document.getElementById('stat-total-yen').textContent = formatYen(totalYen);
+        document.getElementById('stat-todo').textContent = `${todoCount} 件`;
+        document.getElementById('stat-todo-yen').textContent = formatYen(todoYen);
+        document.getElementById('stat-bought').textContent = `${boughtCount} 件`;
+        document.getElementById('stat-bought-yen').textContent = formatYen(boughtYen);
+        document.getElementById('stat-missed').textContent = `${missedCount} 件`;
+        document.getElementById('stat-progress-pct').textContent = `进度 ${pct}%`;
+        document.getElementById('stat-progress-bar').style.width = `${pct}%`;
+
+        document.getElementById('print-summary-text').textContent =
+          `共 ${totalCount} 件（总计 ${formatYen(totalYen)}）· 待买 ${todoCount} 件（${formatYen(todoYen)}）· 已买 ${boughtCount} 件（${formatYen(boughtYen)}）`;
+      }
+
+      function renderFilterChips() {
+        // Quick chips
+        document.querySelectorAll('#quick-filter-row [data-filter-group]').forEach((btn) => {
+          const g = btn.dataset.filterGroup;
+          const v = btn.dataset.value;
+          btn.classList.toggle('active', state.filters[g] === v);
+        });
+        document.getElementById('btn-mustbuy-only').classList.toggle('active-rose', state.filters.mustBuyOnly);
+
+        // Detailed chip groups
+        const buildGroup = (containerId, options, groupName, labelFn) => {
+          const el = document.getElementById(containerId);
+          el.innerHTML = options.map((opt) => {
+            const active = state.filters[groupName] === opt ? 'active' : '';
+            const label = labelFn ? labelFn(opt) : opt;
+            return `<button type="button" class="chip ${active}" data-filter-group="${groupName}" data-value="${escapeHtml(opt)}">${escapeHtml(label)}</button>`;
+          }).join('');
+        };
+
+        buildGroup('filter-hall-chips', ['全部', ...HALLS], 'hall', (v) => v === '全部' ? '全部' : HALL_SHORT[v]);
+        buildGroup('filter-day-chips', DAYS, 'day');
+        buildGroup('filter-type-chips', TYPES, 'type');
+        buildGroup('filter-sale-chips', SALE_MODES, 'saleMode');
+
+        // Dynamic 原作 (fandom) chips sorted by frequency
+        const fandomCounts = {};
+        state.items.forEach((item) => {
+          const key = (item.fandom || '').trim() || '未填';
+          fandomCounts[key] = (fandomCounts[key] || 0) + 1;
+        });
+        const sortedFandoms = Object.keys(fandomCounts)
+          .filter((k) => k !== '未填')
+          .sort((a, b) => fandomCounts[b] - fandomCounts[a] || a.localeCompare(b, 'zh-CN'));
+        if (fandomCounts['未填']) sortedFandoms.push('未填');
+        const fandomOptions = ['全部', ...sortedFandoms];
+        if (state.filters.fandom !== '全部' && !fandomOptions.includes(state.filters.fandom)) {
+          state.filters.fandom = '全部';
+        }
+        buildGroup('filter-fandom-chips', fandomOptions, 'fandom', (v) => v === '全部' ? '全部' : `${v} (${fandomCounts[v]})`);
+
+        // Active filter dot indicator
+        const hasExtra = state.filters.hall !== '全部' || state.filters.day !== '全部' ||
+          state.filters.type !== '全部' || state.filters.saleMode !== '全部' || state.filters.fandom !== '全部';
+        document.getElementById('active-filter-dot').classList.toggle('hidden', !hasExtra);
+
+        const anyFilter = hasExtra || state.filters.search.trim() !== '' ||
+          state.filters.status !== '全部' || state.filters.owner !== '全部' || state.filters.mustBuyOnly;
+        document.getElementById('btn-reset-filters').classList.toggle('hidden', !anyFilter);
+        document.getElementById('btn-clear-search').classList.toggle('hidden', state.filters.search.trim() === '');
+      }
+
+      function renderList(filtered) {
+        const container = document.getElementById('item-list-scroll');
+        document.getElementById('list-count-label').textContent = `当前显示 ${filtered.length} 条（共 ${state.items.length} 条）`;
+
+        if (filtered.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-2xl border border-dashed p-8 text-center mt-2" style="border-color: var(--border-strong); background: var(--bg-card);">
+              <div class="text-sm font-medium" style="color: var(--text-main);">当前筛选下暂无展品</div>
+              <p class="text-xs mt-1" style="color: var(--text-muted);">点击右上角「添加展品」或「导入/导出」批量粘贴摊位</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = filtered.map((item) => {
+          const isSelected = state.selectedItemId === item.id;
+          const isBought = item.status === '已买';
+          const isMissed = item.status === '未买到';
+          const qty = Math.max(1, Number(item.qty) || 1);
+          const subtotal = (Number(item.price) || 0) * qty;
+          const imgs = Array.isArray(item.images) ? item.images : [];
+
+          const statusBtnStyle = isBought
+            ? 'background: var(--accent-teal); color: #ffffff; border-color: var(--accent-teal);'
+            : isMissed
+              ? 'background: #f1f5f9; color: #64748b; border-color: #cbd5e1;'
+              : 'background: var(--bg-page); color: var(--text-sub); border-color: var(--border-strong);';
+
+          const statusIcon = isBought ? 'check' : isMissed ? 'x' : 'circle';
+
+          return `
+            <article class="item-card rounded-xl p-3 cursor-pointer ${isSelected ? 'active-card' : ''} ${isBought ? 'status-bought' : ''}" data-item-id="${escapeHtml(item.id)}">
+              <div class="flex items-start gap-2.5">
+                <!-- Quick Status Toggle -->
+                <button type="button" class="btn-cycle-status no-print mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition hover:scale-105" style="${statusBtnStyle}" data-id="${escapeHtml(item.id)}" title="点击切换：待买 → 已买 → 未买到">
+                  <i data-lucide="${statusIcon}" class="w-3.5 h-3.5"></i>
+                </button>
+
+
+
+                <!-- Main Body -->
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span class="px-1.5 py-0.5 rounded text-[11px] font-bold shrink-0" style="background: var(--accent-teal-soft); color: var(--accent-teal);">
+                        ${escapeHtml(HALL_SHORT[item.hall] || item.hall)}·${escapeHtml(item.booth)}
+                      </span>
+                      <h3 class="text-sm font-semibold truncate ${isBought ? 'line-through' : ''}" style="color: var(--text-main);">
+                        ${escapeHtml(item.name)}
+                      </h3>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-sm font-bold" style="color: var(--text-main);">${formatYen(subtotal)}</div>
+                      ${qty > 1 ? `<div class="text-[10px]" style="color: var(--text-muted);">${formatYen(item.price)} × ${qty}</div>` : ''}
+                    </div>
+                  </div>
+
+                  <!-- Tags Row -->
+                  <div class="flex flex-wrap items-center gap-1 mt-1.5">
+                    ${item.priority === '必买' ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background: var(--accent-rose-soft); color: var(--accent-rose);">必买</span>` : ''}
+                    ${item.limited ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background: var(--accent-amber-soft); color: var(--accent-amber);">限量/签绘</span>` : ''}
+                    <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.owner || '我')}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.type)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.day)}</span>
+                    ${item.saleMode && item.saleMode !== '不指定' ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium" style="background: var(--accent-warm-soft); color: var(--accent-warm);">${escapeHtml(item.saleMode)}</span>` : ''}
+                    ${item.pickupDeadline ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium" style="background: var(--accent-rose-soft); color: var(--accent-rose);">截止 ${escapeHtml(item.pickupDeadline)}</span>` : ''}
+                    ${item.openTime ? `<span class="px-1.5 py-0.5 rounded text-[10px]" style="color: var(--text-muted);">开摊 ${escapeHtml(item.openTime)}</span>` : ''}
+                  </div>
+
+                  <!-- Secondary meta & note -->
+                  ${(item.author || item.fandom || item.note) ? `
+                    <div class="mt-1.5 text-[11px] leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-0.5" style="color: var(--text-sub);">
+                      ${item.fandom ? `<span>#${escapeHtml(item.fandom)}</span>` : ''}
+                      ${item.author ? `<span>@${escapeHtml(item.author)}</span>` : ''}
+                      ${item.note ? `<span class="truncate max-w-full" style="color: var(--text-muted);">${escapeHtml(item.note)}</span>` : ''}
+                    </div>
+                  ` : ''}
+
+                  <!-- Home Page Image Preview Strip -->
+                  ${imgs.length > 0 ? `
+                    <div class="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      ${imgs.map((src, idx) => `
+                        <div class="relative group shrink-0 w-16 h-16 rounded-lg overflow-hidden border" style="border-color: var(--border); background: var(--bg-page);">
+                          <img src="${src}" alt="展品图 ${idx + 1}" class="btn-preview-img w-full h-full object-cover cursor-zoom-in transition group-hover:scale-105" data-id="${escapeHtml(item.id)}" data-idx="${idx}" />
+                          <button type="button" class="btn-remove-card-img no-print opacity-0 group-hover:opacity-100 focus:opacity-100 absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/65 text-white flex items-center justify-center text-[10px] transition" data-id="${escapeHtml(item.id)}" data-idx="${idx}" title="移除图片">×</button>
+                        </div>
+                      `).join('')}
+                      <button type="button" class="btn-quick-upload-img no-print shrink-0 w-16 h-16 rounded-lg border border-dashed flex flex-col items-center justify-center gap-0.5 text-[10px] hover:opacity-80 transition" style="border-color: var(--border-strong); color: var(--text-muted); background: var(--bg-page);" data-id="${escapeHtml(item.id)}" title="继续添加图片">
+                        <i data-lucide="image-plus" class="w-4 h-4"></i>
+                        <span>加图</span>
+                      </button>
+                    </div>
+                  ` : ''}
+
+                  <!-- Bottom Action Row -->
+                  <div class="no-print mt-2 pt-1.5 border-t flex items-center justify-between text-[11px]" style="border-color: var(--bg-subtle); color: var(--text-muted);">
+                    <div class="flex items-center gap-2">
+                      <span>状态：<strong style="color: ${isBought ? 'var(--accent-teal)' : isMissed ? '#64748b' : 'var(--accent-rose)'};">${escapeHtml(item.status)}</strong></span>
+                      ${item.heat ? `<span>热度 ${escapeHtml(item.heat)}</span>` : ''}
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                      ${item.link ? `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer" class="btn-ext-link inline-flex items-center gap-0.5 hover:underline" style="color: var(--accent-warm);"><span>摊宣</span><i data-lucide="external-link" class="w-3 h-3"></i></a>` : ''}
+                      <button type="button" class="btn-quick-upload-img inline-flex items-center gap-0.5 hover:underline" style="color: var(--accent-warm);" data-id="${escapeHtml(item.id)}">
+                        <i data-lucide="image-plus" class="w-3 h-3"></i>
+                        <span>${imgs.length > 0 ? `传图(${imgs.length})` : '传图'}</span>
+                      </button>
+                      <button type="button" class="btn-locate-map inline-flex items-center gap-0.5 hover:underline" style="color: var(--accent-teal);" data-id="${escapeHtml(item.id)}">
+                        <i data-lucide="map-pin" class="w-3 h-3"></i>
+                        <span>定位</span>
+                      </button>
+                      <button type="button" class="btn-edit-item inline-flex items-center gap-0.5 hover:underline" style="color: var(--text-sub);" data-id="${escapeHtml(item.id)}">
+                        <i data-lucide="pencil" class="w-3 h-3"></i>
+                        <span>编辑</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderMap(filtered) {
+        // Group filtered items by hall (ignoring hall filter for map overview if hall filter is set? No, let's show counts based on all filters EXCEPT hall so user can switch halls easily on the map!)
+        const f = state.filters;
+        const q = f.search.trim().toLowerCase();
+        const mapScopeItems = state.items.filter((item) => {
+          if (f.status !== '全部' && item.status !== f.status) return false;
+          if (f.owner !== '全部' && item.owner !== f.owner) return false;
+          if (f.day !== '全部' && item.day !== f.day) return false;
+          if (f.type !== '全部' && item.type !== f.type) return false;
+          if (f.saleMode !== '全部' && item.saleMode !== f.saleMode) return false;
+          if (f.fandom !== '全部') {
+            const itemFandom = (item.fandom || '').trim() || '未填';
+            if (itemFandom !== f.fandom) return false;
+          }
+          if (f.mustBuyOnly && !(item.priority === '必买' || item.limited)) return false;
+          if (q) {
+            const hay = [item.name, item.booth, item.hall, item.fandom, item.author, item.note, item.type, item.owner, item.priority].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const byHall = {};
+        HALLS.forEach((h) => { byHall[h] = { total: 0, todo: 0, mustBuy: 0 }; });
+        mapScopeItems.forEach((item) => {
+          const bucket = byHall[item.hall];
+          if (!bucket) return;
+          bucket.total += 1;
+          if (item.status === '待买') bucket.todo += 1;
+          if ((item.priority === '必买' || item.limited) && item.status === '待买') bucket.mustBuy += 1;
+        });
+
+        const selectedItem = state.items.find((i) => i.id === state.selectedItemId);
+        const focusedHall = selectedItem ? selectedItem.hall : null;
+
+        document.querySelectorAll('.hall-group').forEach((g) => {
+          const hallName = g.dataset.hall;
+          const info = byHall[hallName] || { total: 0, todo: 0, mustBuy: 0 };
+          const rect = g.querySelector('.hall-rect');
+          const badgeSlot = g.querySelector('.hall-badge-slot');
+          const focusRing = g.querySelector('.hall-focus-ring');
+
+          const isSelected = state.selectedHall === hallName;
+          const isFocused = focusedHall === hallName;
+
+          g.classList.toggle('selected', isSelected);
+          g.classList.toggle('focused', isFocused);
+          g.classList.toggle('dimmed', info.total === 0 && !isSelected && !isFocused);
+
+          if (info.todo > 0) {
+            rect.setAttribute('fill', '#e6f4f1');
+            rect.setAttribute('stroke', '#007862');
+          } else if (info.total > 0) {
+            rect.setAttribute('fill', '#f1f5f9');
+            rect.setAttribute('stroke', '#94a3b8');
+          } else {
+            rect.setAttribute('fill', '#f8fafc');
+            rect.setAttribute('stroke', '#cbd5e1');
+          }
+
+          if (focusRing) {
+            focusRing.classList.toggle('hidden', !isFocused);
+          }
+
+          if (badgeSlot) {
+            if (info.total > 0) {
+              const badgeColor = info.todo > 0 ? '#007862' : '#64748b';
+              const label = info.todo > 0 ? `${info.todo}` : `✓`;
+              badgeSlot.innerHTML = `
+                <circle cx="0" cy="0" r="13" fill="${badgeColor}" />
+                <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">${label}</text>
+                ${info.mustBuy > 0 ? `<circle cx="10" cy="-9" r="5" fill="#ed425f" stroke="#ffffff" stroke-width="1.5" />` : ''}
+              `;
+            } else {
+              badgeSlot.innerHTML = '';
+            }
+          }
+        });
+
+        // Clear map filter button
+        const clearBtn = document.getElementById('btn-clear-map-filter');
+        if (state.selectedHall) {
+          clearBtn.classList.remove('hidden');
+          document.getElementById('clear-map-filter-label').textContent = `已选 ${state.selectedHall} · 清除`;
+        } else {
+          clearBtn.classList.add('hidden');
+        }
+      }
+
+      function renderHallPopover(filtered) {
+        const pop = document.getElementById('hall-popover');
+        if (!state.selectedHall) {
+          pop.classList.add('hidden');
+          return;
+        }
+        const hallItems = filtered.filter((i) => i.hall === state.selectedHall);
+        const todoItems = hallItems.filter((i) => i.status === '待买');
+        const todoSum = todoItems.reduce((acc, i) => acc + (Number(i.price) || 0) * Math.max(1, Number(i.qty) || 1), 0);
+
+        document.getElementById('popover-hall-title').textContent = state.selectedHall;
+        document.getElementById('popover-hall-sub').textContent = `筛选命中 ${hallItems.length} 条 · 待买 ${todoItems.length} 条 (${formatYen(todoSum)})`;
+
+        const listEl = document.getElementById('popover-booth-list');
+        if (hallItems.length === 0) {
+          listEl.innerHTML = `<div class="py-5 text-center" style="color: var(--text-muted);">该馆当前筛选下无摊位</div>`;
+        } else {
+          listEl.innerHTML = hallItems.map((item) => {
+            const isBought = item.status === '已买';
+            return `
+              <div class="p-2 rounded-lg border flex items-center justify-between gap-2 ${isBought ? 'opacity-60' : ''}" style="background: var(--bg-page); border-color: var(--border);">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-bold shrink-0" style="color: var(--accent-teal);">${escapeHtml(item.booth)}</span>
+                    ${item.priority === '必买' ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-rose);"></span>` : ''}
+                    <span class="truncate font-medium ${isBought ? 'line-through' : ''}">${escapeHtml(item.name)}</span>
+                  </div>
+                  <div class="text-[10px] mt-0.5 flex items-center gap-2" style="color: var(--text-muted);">
+                    <span>${formatYen((Number(item.price) || 0) * Math.max(1, Number(item.qty) || 1))}</span>
+                    <span>${escapeHtml(item.owner || '我')}</span>
+                    ${item.pickupDeadline ? `<span style="color: var(--accent-rose);">截止 ${escapeHtml(item.pickupDeadline)}</span>` : ''}
+                  </div>
+                </div>
+                <button type="button" class="btn-popover-toggle px-2 py-1 rounded text-[11px] font-medium shrink-0 transition" data-id="${escapeHtml(item.id)}" style="${isBought ? 'background: var(--accent-teal); color: #fff;' : 'background: #fff; border: 1px solid var(--border-strong); color: var(--text-main);'}">
+                  ${isBought ? '已买' : '打卡'}
+                </button>
+              </div>
+            `;
+          }).join('');
+        }
+        pop.classList.remove('hidden');
+      }
+
+      // ================= MAP PAN & ZOOM =================
+      function applyMapTransform() {
+        const layer = document.getElementById('map-pan-zoom-layer');
+        const { x, y, scale } = state.mapTransform;
+        layer.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
+      }
+
+      function zoomMap(factor) {
+        const nextScale = Math.min(2.6, Math.max(0.65, state.mapTransform.scale * factor));
+        // Keep zoom centered around SVG center (500, 380)
+        const ratio = nextScale / state.mapTransform.scale;
+        state.mapTransform.x = 500 - (500 - state.mapTransform.x) * ratio;
+        state.mapTransform.y = 380 - (380 - state.mapTransform.y) * ratio;
+        state.mapTransform.scale = nextScale;
+        applyMapTransform();
+      }
+
+      function resetMapTransform() {
+        state.mapTransform = { x: 0, y: 0, scale: 1 };
+        applyMapTransform();
+      }
+
+      function setupMapPanZoom() {
+        const viewport = document.getElementById('map-viewport');
+        let dragging = false;
+        let startX = 0, startY = 0;
+        let originX = 0, originY = 0;
+
+        viewport.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('.hall-group')) return; // let click trigger hall select
+          dragging = true;
+          startX = e.clientX;
+          startY = e.clientY;
+          originX = state.mapTransform.x;
+          originY = state.mapTransform.y;
+          viewport.setPointerCapture(e.pointerId);
+        });
+
+        viewport.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const rect = viewport.getBoundingClientRect();
+          const scaleRatio = 1000 / Math.max(rect.width, 1);
+          state.mapTransform.x = originX + (e.clientX - startX) * scaleRatio;
+          state.mapTransform.y = originY + (e.clientY - startY) * scaleRatio;
+          applyMapTransform();
+        });
+
+        viewport.addEventListener('pointerup', () => { dragging = false; });
+        viewport.addEventListener('pointercancel', () => { dragging = false; });
+
+        viewport.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          zoomMap(e.deltaY < 0 ? 1.12 : 0.89);
+        }, { passive: false });
+      }
+
+      // ================= ITEM MODAL LOGIC =================
+      function openItemModal(item = null) {
+        const modal = document.getElementById('modal-item');
+        const form = document.getElementById('item-form');
+        form.reset();
+
+        document.getElementById('modal-item-title').textContent = item ? '编辑展品' : '添加展品';
+        document.getElementById('btn-delete-item').classList.toggle('hidden', !item);
+
+        document.getElementById('field-id').value = item ? item.id : '';
+        document.getElementById('field-hall').value = item ? item.hall : (state.selectedHall || '壹 1.1H');
+        document.getElementById('field-booth').value = item ? item.booth : '';
+        document.getElementById('field-name').value = item ? item.name : '';
+        document.getElementById('field-price').value = item ? (item.price ?? '') : '';
+        document.getElementById('field-qty').value = item ? (item.qty || 1) : 1;
+        document.getElementById('field-type').value = item ? (item.type || '本子') : '本子';
+        document.getElementById('field-day').value = item ? (item.day || '双日') : '双日';
+        document.getElementById('field-owner').value = item ? (item.owner || '我') : '我';
+        document.getElementById('field-priority').value = item ? (item.priority || '想要') : '想要';
+        document.getElementById('field-limited').checked = item ? Boolean(item.limited) : false;
+        document.getElementById('field-status').value = item ? (item.status || '待买') : '待买';
+
+        document.getElementById('field-sale-mode').value = item ? (item.saleMode || '不指定') : '不指定';
+        document.getElementById('field-pickup-deadline').value = item ? (item.pickupDeadline || '') : '';
+        document.getElementById('field-open-time').value = item ? (item.openTime || '') : '';
+        document.getElementById('field-stock-d1').value = item && item.stockD1 !== '' ? item.stockD1 : '';
+        document.getElementById('field-stock-d2').value = item && item.stockD2 !== '' ? item.stockD2 : '';
+        document.getElementById('field-fandom').value = item ? (item.fandom || '') : '';
+        document.getElementById('field-author').value = item ? (item.author || '') : '';
+        document.getElementById('field-heat').value = item && item.heat ? item.heat : '';
+        document.getElementById('field-link').value = item ? (item.link || '') : '';
+        document.getElementById('field-note').value = item ? (item.note || '') : '';
+
+        state.editingImages = item && Array.isArray(item.images) ? [...item.images] : [];
+        renderEditingImagePreviews();
+
+        // Auto-expand extra fields if editing an item that has extra data
+        const hasExtra = item && (item.saleMode !== '不指定' || item.pickupDeadline || item.openTime || item.fandom || item.author || item.note || item.link || state.editingImages.length > 0);
+        document.getElementById('extra-fields-box').classList.toggle('hidden', !hasExtra);
+        document.getElementById('extra-fields-chevron').style.transform = hasExtra ? 'rotate(180deg)' : '';
+
+        modal.classList.remove('hidden');
+        setTimeout(() => document.getElementById('field-booth').focus(), 50);
+      }
+
+      function renderEditingImagePreviews() {
+        const box = document.getElementById('field-images-preview');
+        box.innerHTML = state.editingImages.map((src, idx) => `
+          <div class="relative w-14 h-14 rounded-lg overflow-hidden border" style="border-color: var(--border);">
+            <img src="${src}" class="w-full h-full object-cover" alt="封面" />
+            <button type="button" class="btn-remove-edit-img absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center text-[10px]" data-idx="${idx}">×</button>
+          </div>
+        `).join('');
+      }
+
+      // ================= IMPORT / EXPORT HANDLERS =================
+      function parsePasteLines(rawText) {
+        const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const created = [];
+        const hallRegex = /^(北厅\s*NH|北厅|NH|壹馆?|贰馆?|叁馆?|肆馆?|伍馆?|陆馆?|柒馆?|捌馆?|CPB|CPA|[1-8]\.?1?H?)\s*[-·]?\s*([A-Za-z\u4e00-\u9fa5]?\d{1,3}[A-Za-z]?)/i;
+
+        lines.forEach((line, idx) => {
+          let rest = line;
+          let hall = '壹 1.1H';
+          let booth = '待定';
+
+          const m = rest.match(hallRegex);
+          if (m) {
+            hall = normalizeHall(m[1]);
+            booth = m[2].toUpperCase();
+            rest = rest.slice(m[0].length).trim();
+          }
+
+          let priority = '想要';
+          if (/必买/.test(rest)) { priority = '必买'; rest = rest.replace(/必买/g, '').trim(); }
+          else if (/随缘/.test(rest)) { priority = '随缘'; rest = rest.replace(/随缘/g, '').trim(); }
+
+          let limited = false;
+          if (/限量|签绘/.test(rest)) { limited = true; rest = rest.replace(/限量|签绘/g, '').trim(); }
+
+          let owner = '我';
+          if (/朋友/.test(rest)) { owner = '朋友'; rest = rest.replace(/朋友/g, '').trim(); }
+
+          let day = '双日';
+          if (/day1|d1/i.test(rest)) { day = 'day1'; rest = rest.replace(/day1|d1/ig, '').trim(); }
+          else if (/day2|d2/i.test(rest)) { day = 'day2'; rest = rest.replace(/day2|d2/ig, '').trim(); }
+
+          let price = 0;
+          const pm = rest.match(/(?:¥|￥)?\s*(\d+(?:\.\d+)?)\s*(?:元|r|rmb)?(?=\s|$)/i);
+          if (pm) {
+            price = Number(pm[1]) || 0;
+            rest = rest.replace(pm[0], '').trim();
+          }
+
+          const name = rest || `${HALL_SHORT[hall]}${booth} 展品`;
+          created.push({
+            id: `imp_${Date.now()}_${idx}`,
+            isSample: false,
+            hall, booth, name, price, qty: 1,
+            type: price === 0 ? '无料' : '本子',
+            status: '待买', owner, day, priority, limited,
+            saleMode: '不指定', pickupDeadline: '', openTime: '',
+            stockD1: '', stockD2: '', fandom: '', author: '',
+            heat: 0, link: '', note: '', images: [],
+            createdAt: Date.now() + idx
+          });
+        });
+        return created;
+      }
+
+      function normalizeImportedObject(raw, idx) {
+        // Compatible with both our format and GuangzhanList JSON format
+        const hall = normalizeHall(raw.hall || raw.馆号 || raw.馆 || '壹');
+        const booth = String(raw.booth || raw.摊位号 || raw.摊位 || '待定').trim();
+        const name = String(raw.name || raw.title || raw.展品名称 || raw.作品名 || '未命名展品').trim();
+        const price = Number(raw.price ?? raw.价格 ?? 0) || 0;
+        const qty = Math.max(1, Number(raw.qty ?? raw.quantity ?? raw.数量 ?? 1) || 1);
+        const type = raw.type || raw.类型 || '本子';
+        const status = ['待买', '已买', '未买到'].includes(raw.status || raw.状态) ? (raw.status || raw.状态) : '待买';
+        const owner = raw.owner === '朋友' ? '朋友' : '我';
+        const day = ['布展日', '双日', 'day1', 'day2'].includes(raw.day || raw.购买日期) ? (raw.day || raw.购买日期) : '双日';
+        const priority = ['必买', '想要', '随缘'].includes(raw.priority || raw.优先级) ? (raw.priority || raw.优先级) : (raw.mustBuy ? '必买' : '想要');
+        const limited = Boolean(raw.limited || raw.限量);
+        const saleMode = ['场贩', '场取'].includes(raw.saleMode || raw.售卖方式) ? (raw.saleMode || raw.售卖方式) : '不指定';
+
+        return {
+          id: raw.id || `json_${Date.now()}_${idx}`,
+          isSample: false,
+          hall, booth, name, price, qty, type, status, owner, day, priority, limited, saleMode,
+          pickupDeadline: String(raw.pickupDeadline || raw.场取截止 || ''),
+          openTime: String(raw.openTime || raw.开摊时间 || ''),
+          stockD1: raw.stockD1 ?? raw.day1备货量 ?? '',
+          stockD2: raw.stockD2 ?? raw.day2备货量 ?? '',
+          fandom: String(raw.fandom || raw.原作 || ''),
+          author: String(raw.author || raw.作者 || ''),
+          heat: Number(raw.heat ?? raw.CPP热度 ?? 0) || 0,
+          link: String(raw.link || raw.摊宣链接 || ''),
+          note: String(raw.note || raw.备注 || ''),
+          images: Array.isArray(raw.images) ? raw.images : [],
+          createdAt: raw.createdAt || (Date.now() + idx)
+        };
+      }
+
+      function parseHallAndBooth(rawBooth, rawHall) {
+        const bStr = String(rawBooth || '').trim();
+        const hStr = String(rawHall || '').trim();
+        const prefixRe = /(北厅\s*NH|北厅|NH|壹馆?|贰馆?|叁馆?|肆馆?|伍馆?|陆馆?|柒馆?|捌馆?|CPB|CPA|[1-8]\.?1?H?)/i;
+
+        // Handle adjacent booths like "壹S37壹S38" or "壹S37/壹S38"
+        const multiMatches = bStr.match(/(北厅\s*NH|北厅|NH|壹馆?|贰馆?|叁馆?|肆馆?|伍馆?|陆馆?|柒馆?|捌馆?|CPB|CPA)\s*[-·]?\s*([A-Za-z\u4e00-\u9fa5]?\d{1,3}[A-Za-z]?)/gi);
+        if (multiMatches && multiMatches.length >= 2) {
+          const first = multiMatches[0].match(/^(北厅\s*NH|北厅|NH|壹馆?|贰馆?|叁馆?|肆馆?|伍馆?|陆馆?|柒馆?|捌馆?|CPB|CPA)\s*[-·]?\s*([A-Za-z\u4e00-\u9fa5]?\d{1,3}[A-Za-z]?)$/i);
+          const codes = multiMatches.map((tok) => {
+            const m = tok.match(/^(?:北厅\s*NH|北厅|NH|壹馆?|贰馆?|叁馆?|肆馆?|伍馆?|陆馆?|柒馆?|捌馆?|CPB|CPA)\s*[-·]?\s*(.+)$/i);
+            return m ? m[1].trim().toUpperCase() : tok;
+          });
+          return {
+            hall: normalizeHall(hStr || (first ? first[1] : '壹')),
+            booth: codes.join('-')
+          };
+        }
+
+        // Single booth with hall prefix e.g. "壹A49", "贰丙03", "CPB16", "捌M56"
+        const single = bStr.match(/^(北厅\s*NH|北厅|NH|壹馆?|贰馆?|叁馆?|肆馆?|伍馆?|陆馆?|柒馆?|捌馆?|CPB|CPA)\s*[-·]?\s*(.+)$/i);
+        if (single) {
+          return {
+            hall: normalizeHall(hStr || single[1]),
+            booth: single[2].trim().toUpperCase()
+          };
+        }
+
+        if (hStr) {
+          return { hall: normalizeHall(hStr), booth: (bStr || '待定').toUpperCase() };
+        }
+        const fallbackHall = bStr.match(prefixRe);
+        return {
+          hall: fallbackHall ? normalizeHall(fallbackHall[1]) : '壹 1.1H',
+          booth: (bStr || '待定').toUpperCase()
+        };
+      }
+
+      function mapCppType(rawType, itemName) {
+        const t = String(rawType || '').trim();
+        const n = String(itemName || '').trim();
+        if (/无料/.test(n) || /无料/.test(t)) return '无料';
+        if (/印章|盖章|打卡/.test(n) || /打卡/.test(t)) return '打卡';
+        if (/(漫画|图集|作品集|小说|本子|同人本|合志|手帐|画集)/.test(t) || /(画集|插画集|合志|同人本|手帐内页本)/.test(n)) return '本子';
+        if (['本子', '谷子', '无料', '打卡'].includes(t)) return t;
+        return '谷子';
+      }
+
+      function parseSheetMatrix(rows, defaultOwner) {
+        if (!Array.isArray(rows) || rows.length === 0) return { items: [], detectedDay: '双日', metaText: '' };
+
+        // Scan top rows for CP33 exhibition title & date (e.g. "COMICUP 33 ... 2026-12-27")
+        let detectedDay = '双日';
+        let titleLine = '';
+        let headerIdx = -1;
+
+        for (let r = 0; r < Math.min(rows.length, 10); r++) {
+          const cells = (rows[r] || []).map((c) => String(c == null ? '' : c).trim());
+          const joined = cells.join(' ');
+          if (!titleLine && /(comicup|cp33|国家会展中心|202\d-\d{2}-\d{2})/i.test(joined)) {
+            titleLine = joined.replace(/\s+/g, ' ').trim();
+          }
+          if (/12[-/.]26/.test(joined)) detectedDay = 'day1';
+          else if (/12[-/.]27/.test(joined)) detectedDay = 'day2';
+
+          // Detect header row by matching core column names
+          const hasBooth = cells.some((c) => /摊位|booth/i.test(c));
+          const hasName = cells.some((c) => /展品|作品|名称|name/i.test(c));
+          if (hasBooth && hasName) {
+            headerIdx = r;
+            break;
+          }
+        }
+
+        if (headerIdx < 0) headerIdx = 0;
+        const headers = (rows[headerIdx] || []).map((h) => String(h == null ? '' : h).trim());
+        const findCol = (keywords) => headers.findIndex((h) => keywords.some((k) => h.toLowerCase().includes(k)));
+
+        const cHall = findCol(['馆号', '馆区', 'hall']);
+        const cBooth = findCol(['摊位', 'booth']);
+        const cName = findCol(['展品', '作品', '名称', 'name']);
+        const cType = findCol(['类型', '分类', 'type']);
+        const cPrice = findCol(['价格', '单价', 'price']);
+        const cQty = findCol(['数量', 'qty']);
+        const cHeat = findCol(['热度', 'heat']);
+        const cPrep = findCol(['筹备', '发售', '售卖', '状态']);
+        const cFandom = findCol(['原作', 'fandom', 'ip']);
+        const cAuthor = findCol(['社团', '作者', '摊主', 'author']);
+        const cOwner = findCol(['谁买', '归属', 'owner']);
+        const cDay = findCol(['日期', 'day']);
+        const cPriority = findCol(['优先', '必买', 'priority']);
+        const cNote = findCol(['备注', 'note']);
+        const cLink = findCol(['链接', 'url', 'link']);
+
+        const items = [];
+        for (let r = headerIdx + 1; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const rawBooth = cBooth >= 0 ? String(row[cBooth] ?? '').trim() : '';
+          const rawName = cName >= 0 ? String(row[cName] ?? '').trim() : '';
+          if (!rawBooth && !rawName) continue;
+          if (/^共\d+件/.test(rawBooth)) continue;
+
+          const rawHall = cHall >= 0 ? String(row[cHall] ?? '').trim() : '';
+          const { hall, booth } = parseHallAndBooth(rawBooth, rawHall);
+          const rawType = cType >= 0 ? String(row[cType] ?? '').trim() : '';
+          const mappedType = mapCppType(rawType, rawName);
+          const prepStatus = cPrep >= 0 ? String(row[cPrep] ?? '').trim() : '';
+
+          let saleMode = '不指定';
+          if (/仅供现场|场贩/.test(prepStatus)) saleMode = '场贩';
+          else if (/场取/.test(prepStatus)) saleMode = '场取';
+
+          const rawNote = cNote >= 0 ? String(row[cNote] ?? '').trim() : '';
+          const cppMetaParts = [];
+          if (rawType && rawType !== mappedType) cppMetaParts.push(rawType);
+          if (prepStatus) cppMetaParts.push(prepStatus);
+          const combinedNote = [cppMetaParts.length ? `[${cppMetaParts.join(' · ')}]` : '', rawNote].filter(Boolean).join(' ');
+
+          const dayVal = cDay >= 0 && row[cDay] ? String(row[cDay]).trim() : detectedDay;
+          const ownerVal = cOwner >= 0 && String(row[cOwner] || '').trim() === '朋友' ? '朋友' : (defaultOwner || '我');
+          const priceVal = cPrice >= 0 ? (Number(String(row[cPrice] ?? '').replace(/[^\d.]/g, '')) || 0) : 0;
+          const heatVal = cHeat >= 0 ? (Number(String(row[cHeat] ?? '').replace(/[^\d.]/g, '')) || 0) : 0;
+
+          items.push({
+            id: `xls_${Date.now()}_${r}`,
+            isSample: false,
+            hall,
+            booth,
+            name: rawName || `${HALL_SHORT[hall]}${booth} 展品`,
+            price: mappedType === '无料' ? 0 : priceVal,
+            qty: cQty >= 0 ? Math.max(1, Number(row[cQty]) || 1) : 1,
+            type: mappedType,
+            status: '待买',
+            owner: ownerVal,
+            day: ['布展日', '双日', 'day1', 'day2'].includes(dayVal) ? dayVal : detectedDay,
+            priority: cPriority >= 0 && ['必买', '想要', '随缘'].includes(String(row[cPriority] || '').trim())
+              ? String(row[cPriority]).trim()
+              : '想要',
+            limited: /余量|限量|签绘|首发/.test(prepStatus + ' ' + rawName),
+            saleMode,
+            pickupDeadline: '',
+            openTime: '',
+            stockD1: '',
+            stockD2: '',
+            fandom: cFandom >= 0 ? String(row[cFandom] ?? '').trim() : '',
+            author: cAuthor >= 0 ? String(row[cAuthor] ?? '').trim() : '',
+            heat: heatVal,
+            link: cLink >= 0 ? String(row[cLink] ?? '').trim() : '',
+            note: combinedNote,
+            images: [],
+            createdAt: Date.now() + r
+          });
+        }
+
+        const hallSet = new Set(items.map((i) => HALL_SHORT[i.hall] || i.hall));
+        const metaText = [
+          titleLine ? titleLine : '已识别表格',
+          `默认日期：${detectedDay}`,
+          `涉及 ${hallSet.size} 个馆区（${Array.from(hallSet).join(' / ')}）`
+        ].join(' · ');
+
+        return { items, detectedDay, metaText };
+      }
+
+      function parseCSVToMatrix(text) {
+        const rows = [];
+        let cur = '', inQuotes = false, row = [];
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (inQuotes) {
+            if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') { inQuotes = false; }
+            else { cur += ch; }
+          } else {
+            if (ch === '"') { inQuotes = true; }
+            else if (ch === ',') { row.push(cur.trim()); cur = ''; }
+            else if (ch === '\n' || ch === '\r') {
+              if (ch === '\r' && text[i + 1] === '\n') i++;
+              row.push(cur.trim());
+              if (row.some(Boolean)) rows.push(row);
+              row = []; cur = '';
+            } else { cur += ch; }
+          }
+        }
+        if (cur || row.length) {
+          row.push(cur.trim());
+          if (row.some(Boolean)) rows.push(row);
+        }
+        return rows;
+      }
+
+      async function handleSpreadsheetFile(file) {
+        if (!file) return;
+        const owner = document.querySelector('input[name="excel-import-owner"]:checked')?.value || '我';
+        const lowerName = file.name.toLowerCase();
+        let matrix = [];
+
+        try {
+          if (lowerName.endsWith('.csv') && !window.XLSX) {
+            const text = await file.text();
+            matrix = parseCSVToMatrix(text);
+          } else if (window.XLSX) {
+            const buf = await file.arrayBuffer();
+            const wb = window.XLSX.read(buf, { type: 'array' });
+            const firstSheet = wb.SheetNames[0];
+            matrix = window.XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { header: 1, defval: '' });
+          } else {
+            showToast('Excel 解析库尚未加载完成，请稍后重试或转为 CSV 导入', 'error');
+            return;
+          }
+
+          const parsed = parseSheetMatrix(matrix, owner);
+          if (!parsed.items.length) {
+            showToast('未在表格中识别出有效摊位行，请检查文件内容', 'error');
+            return;
+          }
+
+          state.pendingExcelImport = parsed;
+          renderExcelPreview();
+        } catch (err) {
+          showToast('表格读取失败，请确认文件未损坏', 'error');
+        }
+      }
+
+      function renderExcelPreview() {
+        const box = document.getElementById('excel-preview-box');
+        const pending = state.pendingExcelImport;
+        if (!pending || !pending.items.length) {
+          box.classList.add('hidden');
+          return;
+        }
+        document.getElementById('excel-preview-summary').textContent = `已识别 ${pending.items.length} 条展品，可预览后一键导入`;
+        document.getElementById('excel-preview-meta').textContent = pending.metaText;
+        const previewHtml = pending.items.slice(0, 6).map((item) => `
+          <div class="px-2 py-1 rounded bg-white/90 flex items-center justify-between gap-2 text-[11px]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-bold shrink-0" style="color: var(--accent-teal);">${escapeHtml(HALL_SHORT[item.hall])}·${escapeHtml(item.booth)}</span>
+              <span class="truncate" style="color: var(--text-main);">${escapeHtml(item.name)}</span>
+            </div>
+            <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.type)}</span>
+          </div>
+        `).join('') + (pending.items.length > 6 ? `<div class="text-[11px] text-center pt-0.5" style="color: var(--text-sub);">… 其余 ${pending.items.length - 6} 条已就绪</div>` : '');
+
+        document.getElementById('excel-preview-list').innerHTML = previewHtml;
+        box.classList.remove('hidden');
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function exportJSON() {
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          items: state.items
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        downloadBlob(blob, `CP33逛展清单_${new Date().toISOString().slice(0, 10)}.json`);
+        showToast('已导出 JSON 备份，可直接发给朋友同步', 'success');
+      }
+
+      function exportCSV() {
+        const headers = ['馆区', '摊位号', '展品名称', '单价', '数量', '小计', '状态', '谁买', '类型', '购买日期', '优先级', '限量/签绘', '售卖方式', '场取截止', '开摊时间', '原作', '作者', 'CPP热度', '备注', '摊宣链接'];
+        const csvEscape = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const lines = [headers.map(csvEscape).join(',')];
+        state.items.forEach((i) => {
+          const qty = Math.max(1, Number(i.qty) || 1);
+          lines.push([
+            i.hall, i.booth, i.name, i.price || 0, qty, (Number(i.price) || 0) * qty,
+            i.status, i.owner || '我', i.type, i.day, i.priority, i.limited ? '是' : '',
+            i.saleMode === '不指定' ? '' : i.saleMode, i.pickupDeadline, i.openTime,
+            i.fandom, i.author, i.heat || '', i.note, i.link
+          ].map(csvEscape).join(','));
+        });
+        const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        downloadBlob(blob, `CP33逛展清单_${new Date().toISOString().slice(0, 10)}.csv`);
+        showToast('已导出 Excel 表格 (.csv)', 'success');
+      }
+
+      function exportMapPNG() {
+        const svg = document.getElementById('venue-svg');
+        const clone = svg.cloneNode(true);
+        // Reset pan/zoom on clone so full venue is captured cleanly
+        const layer = clone.querySelector('#map-pan-zoom-layer');
+        if (layer) layer.setAttribute('transform', 'translate(0 0) scale(1)');
+        clone.setAttribute('width', '1600');
+        clone.setAttribute('height', '1216');
+
+        // Inject white background rect
+        const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        bg.setAttribute('width', '1000');
+        bg.setAttribute('height', '760');
+        bg.setAttribute('fill', '#f4f6f8');
+        clone.insertBefore(bg, clone.firstChild);
+
+        const serializer = new XMLSerializer();
+        const svgStr = serializer.serializeToString(clone);
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1600;
+          canvas.height = 1216;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, 1600, 1216);
+          canvas.toBlob((pngBlob) => {
+            if (pngBlob) {
+              downloadBlob(pngBlob, `CP33摊位地图_${new Date().toISOString().slice(0, 10)}.png`);
+              showToast('已保存高清摊位图 PNG', 'success');
+            }
+            URL.revokeObjectURL(url);
+          }, 'image/png');
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast('生成图片失败，请重试', 'error');
+        };
+        img.src = url;
+      }
+
+      // ================= MOBILE VIEW SWITCH =================
+      function switchMobileTab(tab) {
+        state.mobileTab = tab;
+        const left = document.getElementById('left-panel');
+        const right = document.getElementById('right-panel');
+        const btnList = document.getElementById('mobile-tab-list');
+        const btnMap = document.getElementById('mobile-tab-map');
+
+        if (window.innerWidth < 1024) {
+          if (tab === 'list') {
+            left.classList.remove('hidden');
+            right.classList.add('hidden');
+            right.classList.remove('flex');
+            btnList.style.color = 'var(--accent-teal)';
+            btnMap.style.color = 'var(--text-muted)';
+          } else {
+            left.classList.add('hidden');
+            right.classList.remove('hidden');
+            right.classList.add('flex');
+            btnMap.style.color = 'var(--accent-teal)';
+            btnList.style.color = 'var(--text-muted)';
+          }
+        } else {
+          if (state.mapFullscreen) {
+            left.classList.add('hidden');
+            right.classList.remove('hidden');
+            right.classList.add('flex');
+          } else {
+            left.classList.remove('hidden');
+            right.classList.remove('hidden');
+            right.classList.add('flex');
+          }
+        }
+      }
+
+      // ================= EVENT WIRING =================
+      function bindEvents() {
+        // Header buttons
+        document.getElementById('btn-open-add').addEventListener('click', () => openItemModal(null));
+        document.getElementById('btn-open-io').addEventListener('click', () => {
+          document.getElementById('modal-io').classList.remove('hidden');
+        });
+        document.getElementById('btn-save-map-png').addEventListener('click', exportMapPNG);
+
+        document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+          state.theme = state.theme === 'warm' ? 'cool' : 'warm';
+          document.body.classList.toggle('theme-cool', state.theme === 'cool');
+          try { localStorage.setItem(LS_THEME_KEY, state.theme); } catch (e) {}
+          showToast(state.theme === 'warm' ? '已切换：纸感暖调' : '已切换：清爽冷调');
+        });
+
+        // Clear samples
+        document.getElementById('btn-clear-samples').addEventListener('click', async () => {
+          state.items = state.items.filter((i) => !i.isSample);
+          state.selectedItemId = null;
+          await saveItemsToStorage(state.items);
+          renderAll();
+          showToast('已清空示例数据，可以开始录入你们的摊位啦', 'success');
+        });
+
+        // Search & filters
+        document.getElementById('search-input').addEventListener('input', (e) => {
+          state.filters.search = e.target.value;
+          renderAll();
+        });
+        document.getElementById('btn-clear-search').addEventListener('click', () => {
+          state.filters.search = '';
+          document.getElementById('search-input').value = '';
+          renderAll();
+        });
+        document.getElementById('btn-toggle-more-filters').addEventListener('click', () => {
+          document.getElementById('more-filters-box').classList.toggle('hidden');
+        });
+        document.getElementById('btn-mustbuy-only').addEventListener('click', () => {
+          state.filters.mustBuyOnly = !state.filters.mustBuyOnly;
+          renderAll();
+        });
+        document.getElementById('btn-reset-filters').addEventListener('click', () => {
+          state.filters = { search: '', status: '全部', owner: '全部', hall: '全部', day: '全部', type: '全部', saleMode: '全部', fandom: '全部', mustBuyOnly: false };
+          state.selectedHall = null;
+          document.getElementById('search-input').value = '';
+          renderAll();
+        });
+        document.getElementById('sort-select').addEventListener('change', (e) => {
+          state.sortBy = e.target.value;
+          renderAll();
+        });
+
+        // Delegated filter chip clicks
+        document.getElementById('left-panel').addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-filter-group]');
+          if (chip) {
+            const g = chip.dataset.filterGroup;
+            const v = chip.dataset.value;
+            state.filters[g] = v;
+            if (g === 'hall') {
+              state.selectedHall = v === '全部' ? null : v;
+            }
+            renderAll();
+          }
+        });
+
+        // Delegated item list clicks
+        document.getElementById('item-list-scroll').addEventListener('click', async (e) => {
+          if (e.target.closest('.btn-ext-link')) return;
+
+          const quickUploadBtn = e.target.closest('.btn-quick-upload-img');
+          if (quickUploadBtn) {
+            e.stopPropagation();
+            state.quickUploadTargetId = quickUploadBtn.dataset.id;
+            document.getElementById('quick-card-image-input').click();
+            return;
+          }
+
+          const removeCardImgBtn = e.target.closest('.btn-remove-card-img');
+          if (removeCardImgBtn) {
+            e.stopPropagation();
+            const item = state.items.find((i) => i.id === removeCardImgBtn.dataset.id);
+            if (!item || !Array.isArray(item.images)) return;
+            item.images.splice(Number(removeCardImgBtn.dataset.idx), 1);
+            await saveItemsToStorage(state.items);
+            renderAll();
+            showToast('已移除该图片');
+            return;
+          }
+
+          const previewImg = e.target.closest('.btn-preview-img');
+          if (previewImg) {
+            e.stopPropagation();
+            openLightbox(previewImg.dataset.id, Number(previewImg.dataset.idx) || 0);
+            return;
+          }
+
+          const cycleBtn = e.target.closest('.btn-cycle-status');
+          if (cycleBtn) {
+            e.stopPropagation();
+            const item = state.items.find((i) => i.id === cycleBtn.dataset.id);
+            if (!item) return;
+            const nextMap = { '待买': '已买', '已买': '未买到', '未买到': '待买' };
+            item.status = nextMap[item.status] || '已买';
+            await saveItemsToStorage(state.items);
+            renderAll();
+            showToast(`「${item.name}」已标记为：${item.status}`, item.status === '已买' ? 'success' : 'info');
+            return;
+          }
+
+          const editBtn = e.target.closest('.btn-edit-item');
+          if (editBtn) {
+            e.stopPropagation();
+            const item = state.items.find((i) => i.id === editBtn.dataset.id);
+            if (item) openItemModal(item);
+            return;
+          }
+
+          const locateBtn = e.target.closest('.btn-locate-map');
+          const card = e.target.closest('.item-card');
+          if (locateBtn || card) {
+            const id = locateBtn ? locateBtn.dataset.id : card.dataset.itemId;
+            const item = state.items.find((i) => i.id === id);
+            if (!item) return;
+            state.selectedItemId = item.id;
+            state.selectedHall = item.hall;
+            if (window.innerWidth < 1024 && locateBtn) {
+              switchMobileTab('map');
+            }
+            renderAll();
+          }
+        });
+
+        // Map hall click
+        document.getElementById('venue-svg').addEventListener('click', (e) => {
+          const g = e.target.closest('.hall-group');
+          if (!g) return;
+          const hallName = g.dataset.hall;
+          if (state.selectedHall === hallName) {
+            state.selectedHall = null;
+            state.filters.hall = '全部';
+          } else {
+            state.selectedHall = hallName;
+            state.filters.hall = hallName;
+          }
+          state.selectedItemId = null;
+          renderAll();
+        });
+
+        document.getElementById('btn-clear-map-filter').addEventListener('click', () => {
+          state.selectedHall = null;
+          state.filters.hall = '全部';
+          renderAll();
+        });
+        document.getElementById('btn-close-popover').addEventListener('click', () => {
+          state.selectedHall = null;
+          state.filters.hall = '全部';
+          renderAll();
+        });
+
+        // Popover quick checkoff
+        document.getElementById('popover-booth-list').addEventListener('click', async (e) => {
+          const btn = e.target.closest('.btn-popover-toggle');
+          if (!btn) return;
+          const item = state.items.find((i) => i.id === btn.dataset.id);
+          if (!item) return;
+          item.status = item.status === '已买' ? '待买' : '已买';
+          await saveItemsToStorage(state.items);
+          renderAll();
+          showToast(`${item.booth} ${item.name} → ${item.status}`, item.status === '已买' ? 'success' : 'info');
+        });
+
+        // Map zoom & fullscreen
+        document.getElementById('btn-zoom-in').addEventListener('click', () => zoomMap(1.2));
+        document.getElementById('btn-zoom-out').addEventListener('click', () => zoomMap(0.83));
+        document.getElementById('btn-zoom-reset').addEventListener('click', resetMapTransform);
+        document.getElementById('btn-toggle-fullscreen-map').addEventListener('click', () => {
+          state.mapFullscreen = !state.mapFullscreen;
+          document.getElementById('fullscreen-map-label').textContent = state.mapFullscreen ? '退出全屏' : '全屏看图';
+          switchMobileTab(state.mobileTab);
+        });
+
+        // Mobile tabs
+        document.getElementById('mobile-tab-list').addEventListener('click', () => switchMobileTab('list'));
+        document.getElementById('mobile-tab-map').addEventListener('click', () => switchMobileTab('map'));
+        window.addEventListener('resize', () => switchMobileTab(state.mobileTab));
+
+        // Item modal controls
+        const closeItemModal = () => document.getElementById('modal-item').classList.add('hidden');
+        document.getElementById('btn-close-item-modal').addEventListener('click', closeItemModal);
+        document.getElementById('btn-cancel-item').addEventListener('click', closeItemModal);
+
+        document.getElementById('btn-toggle-extra-fields').addEventListener('click', () => {
+          const box = document.getElementById('extra-fields-box');
+          const willShow = box.classList.contains('hidden');
+          box.classList.toggle('hidden');
+          document.getElementById('extra-fields-chevron').style.transform = willShow ? 'rotate(180deg)' : '';
+        });
+
+        document.getElementById('field-images').addEventListener('change', async (e) => {
+          const files = Array.from(e.target.files || []);
+          for (const f of files) {
+            const dataUrl = await compressImageFile(f);
+            state.editingImages.push(dataUrl);
+          }
+          e.target.value = '';
+          renderEditingImagePreviews();
+        });
+
+        document.getElementById('field-images-preview').addEventListener('click', (e) => {
+          const btn = e.target.closest('.btn-remove-edit-img');
+          if (!btn) return;
+          state.editingImages.splice(Number(btn.dataset.idx), 1);
+          renderEditingImagePreviews();
+        });
+
+        document.getElementById('item-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const existingId = document.getElementById('field-id').value;
+          const record = {
+            id: existingId || `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            isSample: false,
+            hall: document.getElementById('field-hall').value,
+            booth: document.getElementById('field-booth').value.trim(),
+            name: document.getElementById('field-name').value.trim(),
+            price: Number(document.getElementById('field-price').value) || 0,
+            qty: Math.max(1, Number(document.getElementById('field-qty').value) || 1),
+            type: document.getElementById('field-type').value,
+            day: document.getElementById('field-day').value,
+            owner: document.getElementById('field-owner').value,
+            priority: document.getElementById('field-priority').value,
+            limited: document.getElementById('field-limited').checked,
+            status: document.getElementById('field-status').value,
+            saleMode: document.getElementById('field-sale-mode').value,
+            pickupDeadline: document.getElementById('field-pickup-deadline').value.trim(),
+            openTime: document.getElementById('field-open-time').value.trim(),
+            stockD1: document.getElementById('field-stock-d1').value,
+            stockD2: document.getElementById('field-stock-d2').value,
+            fandom: document.getElementById('field-fandom').value.trim(),
+            author: document.getElementById('field-author').value.trim(),
+            heat: Number(document.getElementById('field-heat').value) || 0,
+            link: document.getElementById('field-link').value.trim(),
+            note: document.getElementById('field-note').value.trim(),
+            images: [...state.editingImages],
+            createdAt: existingId
+              ? (state.items.find((i) => i.id === existingId)?.createdAt || Date.now())
+              : Date.now()
+          };
+
+          if (existingId) {
+            const idx = state.items.findIndex((i) => i.id === existingId);
+            if (idx >= 0) state.items[idx] = record;
+          } else {
+            state.items.unshift(record);
+          }
+
+          state.selectedItemId = record.id;
+          await saveItemsToStorage(state.items);
+          closeItemModal();
+          renderAll();
+          showToast(existingId ? '展品已更新' : '已添加到逛展清单', 'success');
+        });
+
+        document.getElementById('btn-delete-item').addEventListener('click', async () => {
+          const existingId = document.getElementById('field-id').value;
+          if (!existingId) return;
+          state.items = state.items.filter((i) => i.id !== existingId);
+          if (state.selectedItemId === existingId) state.selectedItemId = null;
+          await saveItemsToStorage(state.items);
+          closeItemModal();
+          renderAll();
+          showToast('已删除该展品');
+        });
+
+        // IO Modal controls
+        const closeIoModal = () => document.getElementById('modal-io').classList.add('hidden');
+        document.getElementById('btn-close-io-modal').addEventListener('click', closeIoModal);
+
+        const switchIoTab = (tab) => {
+          ['excel', 'paste', 'file', 'export'].forEach((t) => {
+            const btn = document.getElementById(`io-tab-${t}`);
+            const panel = document.getElementById(`io-panel-${t}`);
+            const active = t === tab;
+            panel.classList.toggle('hidden', !active);
+            btn.style.borderColor = active ? 'var(--accent-teal)' : 'transparent';
+            btn.style.color = active ? 'var(--accent-teal)' : 'var(--text-sub)';
+          });
+        };
+        document.getElementById('io-tab-excel').addEventListener('click', () => switchIoTab('excel'));
+        document.getElementById('io-tab-paste').addEventListener('click', () => switchIoTab('paste'));
+        document.getElementById('io-tab-file').addEventListener('click', () => switchIoTab('file'));
+        document.getElementById('io-tab-export').addEventListener('click', () => switchIoTab('export'));
+
+        // Excel / CSV file picker & drag-and-drop
+        const excelInput = document.getElementById('input-import-excel');
+        excelInput.addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) await handleSpreadsheetFile(file);
+          e.target.value = '';
+        });
+
+        const dropzone = document.getElementById('excel-dropzone');
+        dropzone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          dropzone.style.background = 'var(--accent-teal-soft)';
+        });
+        dropzone.addEventListener('dragleave', () => {
+          dropzone.style.background = 'var(--bg-card)';
+        });
+        dropzone.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          dropzone.style.background = 'var(--bg-card)';
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) await handleSpreadsheetFile(file);
+        });
+
+        document.getElementById('btn-cancel-excel-preview').addEventListener('click', () => {
+          state.pendingExcelImport = null;
+          renderExcelPreview();
+        });
+
+        document.getElementById('btn-confirm-excel-import').addEventListener('click', async () => {
+          const pending = state.pendingExcelImport;
+          if (!pending || !pending.items.length) return;
+          const owner = document.querySelector('input[name="excel-import-owner"]:checked')?.value || '我';
+          const mode = document.querySelector('input[name="excel-import-mode"]:checked')?.value || 'merge';
+          const clearSamples = document.getElementById('chk-excel-clear-samples').checked;
+
+          const incoming = pending.items.map((item) => ({ ...item, owner }));
+          let base = mode === 'replace' ? [] : (clearSamples ? state.items.filter((i) => !i.isSample) : [...state.items]);
+
+          let addedCount = 0;
+          let skippedCount = 0;
+          if (mode === 'replace') {
+            base = incoming;
+            addedCount = incoming.length;
+          } else {
+            const sigSet = new Set(base.map((i) => `${i.hall}|${i.booth}|${i.name}`.toLowerCase()));
+            const toAdd = [];
+            incoming.forEach((item) => {
+              const sig = `${item.hall}|${item.booth}|${item.name}`.toLowerCase();
+              if (sigSet.has(sig)) {
+                skippedCount += 1;
+              } else {
+                sigSet.add(sig);
+                toAdd.push(item);
+                addedCount += 1;
+              }
+            });
+            base = [...toAdd, ...base];
+          }
+
+          state.items = base;
+          state.pendingExcelImport = null;
+          renderExcelPreview();
+          await saveItemsToStorage(state.items);
+          closeIoModal();
+          renderAll();
+          showToast(
+            skippedCount > 0 ? `成功导入 ${addedCount} 条展品（跳过 ${skippedCount} 条重复）` : `成功导入 ${addedCount} 条展品`,
+            'success'
+          );
+        });
+
+        document.getElementById('btn-run-paste-import').addEventListener('click', async () => {
+          const txt = document.getElementById('paste-import-textarea').value;
+          const parsed = parsePasteLines(txt);
+          if (parsed.length === 0) {
+            showToast('请先粘贴至少一行摊位信息', 'error');
+            return;
+          }
+          state.items = [...parsed, ...state.items];
+          await saveItemsToStorage(state.items);
+          document.getElementById('paste-import-textarea').value = '';
+          closeIoModal();
+          renderAll();
+          showToast(`成功解析并加入 ${parsed.length} 条展品`, 'success');
+        });
+
+        document.getElementById('input-import-json').addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.items) ? parsed.items : []);
+            if (!list.length) {
+              showToast('未在 JSON 中找到展品列表', 'error');
+              return;
+            }
+            const normalized = list.map((r, idx) => normalizeImportedObject(r, idx));
+            const mode = document.querySelector('input[name="json-import-mode"]:checked')?.value || 'merge';
+            if (mode === 'replace') {
+              state.items = normalized;
+            } else {
+              const existingIds = new Set(state.items.map((i) => i.id));
+              normalized.forEach((n) => {
+                if (existingIds.has(n.id)) n.id = `${n.id}_${Math.random().toString(36).slice(2, 5)}`;
+              });
+              state.items = [...normalized, ...state.items];
+            }
+            await saveItemsToStorage(state.items);
+            closeIoModal();
+            renderAll();
+            showToast(`成功导入 ${normalized.length} 条展品`, 'success');
+          } catch (err) {
+            showToast('JSON 格式解析失败', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        });
+
+
+
+        document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+        document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+        document.getElementById('btn-export-png-2').addEventListener('click', exportMapPNG);
+        document.getElementById('btn-export-print').addEventListener('click', () => {
+          closeIoModal();
+          setTimeout(() => window.print(), 150);
+        });
+
+        // Quick card image uploader change handler
+        document.getElementById('quick-card-image-input').addEventListener('change', async (e) => {
+          const files = Array.from(e.target.files || []);
+          const targetId = state.quickUploadTargetId;
+          e.target.value = '';
+          if (!files.length || !targetId) return;
+          const item = state.items.find((i) => i.id === targetId);
+          if (!item) return;
+          if (!Array.isArray(item.images)) item.images = [];
+          for (const f of files) {
+            const dataUrl = await compressImageFile(f);
+            item.images.push(dataUrl);
+          }
+          await saveItemsToStorage(state.items);
+          renderAll();
+          showToast(`已上传 ${files.length} 张图片，点击缩略图可放大预览`, 'success');
+        });
+
+        // Lightbox gallery helpers & events
+        const renderLightbox = () => {
+          const item = state.items.find((i) => i.id === state.lightbox.itemId);
+          const imgs = item && Array.isArray(item.images) ? item.images : [];
+          if (!imgs.length) return;
+          const idx = ((state.lightbox.index % imgs.length) + imgs.length) % imgs.length;
+          state.lightbox.index = idx;
+          document.getElementById('lightbox-img').src = imgs[idx];
+          const hallShort = HALL_SHORT[item.hall] || item.hall;
+          document.getElementById('lightbox-caption').textContent =
+            `${hallShort}·${item.booth} ${item.name}` + (imgs.length > 1 ? `（${idx + 1} / ${imgs.length}）` : '');
+          document.getElementById('btn-lightbox-prev').classList.toggle('hidden', imgs.length <= 1);
+          document.getElementById('btn-lightbox-next').classList.toggle('hidden', imgs.length <= 1);
+        };
+
+        const openLightbox = (itemId, idx) => {
+          state.lightbox = { itemId, index: idx || 0 };
+          renderLightbox();
+          document.getElementById('modal-lightbox').classList.remove('hidden');
+        };
+
+        const closeLightbox = () => document.getElementById('modal-lightbox').classList.add('hidden');
+        document.getElementById('btn-close-lightbox').addEventListener('click', closeLightbox);
+        document.getElementById('btn-lightbox-prev').addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.lightbox.index -= 1;
+          renderLightbox();
+        });
+        document.getElementById('btn-lightbox-next').addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.lightbox.index += 1;
+          renderLightbox();
+        });
+        document.getElementById('modal-lightbox').addEventListener('click', (e) => {
+          if (e.target.id === 'modal-lightbox') closeLightbox();
+        });
+        window.addEventListener('keydown', (e) => {
+          if (document.getElementById('modal-lightbox').classList.contains('hidden')) return;
+          if (e.key === 'Escape') closeLightbox();
+          else if (e.key === 'ArrowLeft') { state.lightbox.index -= 1; renderLightbox(); }
+          else if (e.key === 'ArrowRight') { state.lightbox.index += 1; renderLightbox(); }
+        });
+      }
+
+      // ================= INIT =================
+      async function init() {
+        try {
+          const savedTheme = localStorage.getItem(LS_THEME_KEY);
+          if (savedTheme === 'cool') {
+            state.theme = 'cool';
+            document.body.classList.add('theme-cool');
+          }
+        } catch (e) {}
+
+        const stored = await loadItemsFromStorage();
+        if (stored !== null) {
+          state.items = stored;
+        } else {
+          state.items = SAMPLE_ITEMS.map((i) => ({ ...i }));
+          await saveItemsToStorage(state.items);
+        }
+
+        bindEvents();
+        setupMapPanZoom();
+        switchMobileTab('list');
+        renderAll();
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
