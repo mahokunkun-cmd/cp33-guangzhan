@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>逛本地图 × 逛展清单 · 双人融合版</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg-page: #f6f4f0;
@@ -701,8 +701,21 @@
         </div>
 
         <div>
-          <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">展品图片（支持多选，上传后首页直接预览）</label>
-          <input id="field-images" type="file" accept="image/*" multiple class="block w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:cursor-pointer" />
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-medium" style="color: var(--text-sub);">展品图片（支持直接粘贴截图 / 拖拽 / 多选）</label>
+            <button type="button" id="btn-paste-clipboard-img" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border hover:opacity-85 transition" style="background: var(--accent-teal-soft); border-color: var(--accent-teal); color: var(--accent-teal);">
+              <i data-lucide="clipboard-paste" class="w-3 h-3"></i>
+              <span>粘贴剪贴板图片</span>
+            </button>
+          </div>
+          <div id="modal-image-paste-zone" tabindex="0" class="rounded-xl border-2 border-dashed p-3 text-center cursor-pointer transition outline-none focus:ring-2" style="background: var(--bg-page); border-color: var(--border-strong);">
+            <div class="flex flex-col items-center justify-center gap-1 pointer-events-none">
+              <i data-lucide="image-plus" class="w-5 h-5" style="color: var(--accent-warm);"></i>
+              <div class="text-xs font-medium" style="color: var(--text-main);">直接按 <kbd class="px-1.5 py-0.5 rounded text-[10px] border bg-white" style="border-color: var(--border);">Ctrl+V</kbd> / <kbd class="px-1.5 py-0.5 rounded text-[10px] border bg-white" style="border-color: var(--border);">⌘+V</kbd> 粘贴图片，或点击/拖拽上传</div>
+              <div class="text-[11px]" style="color: var(--text-muted);">上传后在首页卡片直接预览，自动压缩存本机</div>
+            </div>
+            <input id="field-images" type="file" accept="image/*" multiple class="hidden" />
+          </div>
           <div id="field-images-preview" class="flex flex-wrap gap-2 mt-2"></div>
         </div>
 
@@ -2395,14 +2408,116 @@
           document.getElementById('extra-fields-chevron').style.transform = willShow ? 'rotate(180deg)' : '';
         });
 
-        document.getElementById('field-images').addEventListener('change', async (e) => {
-          const files = Array.from(e.target.files || []);
-          for (const f of files) {
+        const appendModalImageFiles = async (files) => {
+          const imgFiles = Array.from(files || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+          if (!imgFiles.length) return 0;
+          for (const f of imgFiles) {
             const dataUrl = await compressImageFile(f);
             state.editingImages.push(dataUrl);
           }
-          e.target.value = '';
           renderEditingImagePreviews();
+          return imgFiles.length;
+        };
+
+        document.getElementById('field-images').addEventListener('change', async (e) => {
+          const count = await appendModalImageFiles(e.target.files);
+          e.target.value = '';
+          if (count > 0) showToast(`已添加 ${count} 张图片`, 'success');
+        });
+
+        const modalPasteZone = document.getElementById('modal-image-paste-zone');
+        modalPasteZone.addEventListener('click', () => {
+          document.getElementById('field-images').click();
+        });
+        modalPasteZone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          modalPasteZone.style.borderColor = 'var(--accent-teal)';
+          modalPasteZone.style.background = 'var(--accent-teal-soft)';
+        });
+        modalPasteZone.addEventListener('dragleave', () => {
+          modalPasteZone.style.borderColor = 'var(--border-strong)';
+          modalPasteZone.style.background = 'var(--bg-page)';
+        });
+        modalPasteZone.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          modalPasteZone.style.borderColor = 'var(--border-strong)';
+          modalPasteZone.style.background = 'var(--bg-page)';
+          const count = await appendModalImageFiles(e.dataTransfer && e.dataTransfer.files);
+          if (count > 0) showToast(`已拖入 ${count} 张图片`, 'success');
+        });
+
+        document.getElementById('btn-paste-clipboard-img').addEventListener('click', async () => {
+          if (!navigator.clipboard || !navigator.clipboard.read) {
+            modalPasteZone.focus();
+            showToast('请直接按 Ctrl+V / ⌘+V 粘贴图片');
+            return;
+          }
+          try {
+            const clipItems = await navigator.clipboard.read();
+            const files = [];
+            for (const ci of clipItems) {
+              const imgType = ci.types.find((t) => t.startsWith('image/'));
+              if (imgType) {
+                const blob = await ci.getType(imgType);
+                files.push(new File([blob], `paste_${Date.now()}.png`, { type: imgType }));
+              }
+            }
+            if (!files.length) {
+              showToast('剪贴板里没有检测到图片，请先截图或复制图片', 'error');
+              return;
+            }
+            const count = await appendModalImageFiles(files);
+            if (count > 0) showToast(`已粘贴 ${count} 张图片`, 'success');
+          } catch (err) {
+            modalPasteZone.focus();
+            showToast('请直接按 Ctrl+V / ⌘+V 粘贴图片');
+          }
+        });
+
+        // Global Ctrl+V / Cmd+V image paste:
+        // - If Add/Edit modal is open -> paste directly into modal images
+        // - If modal is closed and a card is selected on home page -> paste directly onto that card
+        window.addEventListener('paste', async (e) => {
+          const cd = e.clipboardData;
+          if (!cd) return;
+          const imgFiles = [];
+          if (cd.items && cd.items.length) {
+            for (const it of Array.from(cd.items)) {
+              if (it.kind === 'file' && it.type && it.type.startsWith('image/')) {
+                const f = it.getAsFile();
+                if (f) imgFiles.push(f);
+              }
+            }
+          } else if (cd.files && cd.files.length) {
+            for (const f of Array.from(cd.files)) {
+              if (f.type && f.type.startsWith('image/')) imgFiles.push(f);
+            }
+          }
+          if (!imgFiles.length) return;
+
+          const itemModalOpen = !document.getElementById('modal-item').classList.contains('hidden');
+          if (itemModalOpen) {
+            e.preventDefault();
+            const count = await appendModalImageFiles(imgFiles);
+            if (count > 0) showToast(`已粘贴 ${count} 张图片`, 'success');
+            return;
+          }
+
+          // Home page quick paste onto selected card (when not focused in another modal/input)
+          const ioOpen = !document.getElementById('modal-io').classList.contains('hidden');
+          if (!ioOpen && state.selectedItemId) {
+            const item = state.items.find((i) => i.id === state.selectedItemId);
+            if (!item) return;
+            e.preventDefault();
+            if (!Array.isArray(item.images)) item.images = [];
+            for (const f of imgFiles) {
+              const dataUrl = await compressImageFile(f);
+              item.images.push(dataUrl);
+            }
+            await saveItemsToStorage(state.items);
+            renderAll();
+            showToast(`已将 ${imgFiles.length} 张图片粘贴到「${item.name}」`, 'success');
+          }
         });
 
         document.getElementById('field-images-preview').addEventListener('click', (e) => {
