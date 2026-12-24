@@ -60,6 +60,11 @@
       background-image: radial-gradient(var(--dot-color) 1.25px, transparent 1.25px);
       background-size: 18px 18px;
     }
+    #map-viewport, #venue-svg {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
 
     /* Custom subtle scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -288,9 +293,9 @@
             <button class="chip" data-filter-group="status" data-value="已买">已买</button>
             <button class="chip" data-filter-group="status" data-value="未买到">未买到</button>
             <span class="mx-0.5 h-3.5 w-px shrink-0" style="background: var(--border);"></span>
-            <button class="chip active" data-filter-group="owner" data-value="全部">两人</button>
-            <button class="chip" data-filter-group="owner" data-value="我">我</button>
-            <button class="chip" data-filter-group="owner" data-value="朋友">朋友</button>
+            <button class="chip active" data-filter-group="owner" data-value="全部">都吃</button>
+            <button class="chip" data-filter-group="owner" data-value="困困">困困</button>
+            <button class="chip" data-filter-group="owner" data-value="井井">井井</button>
             <span class="mx-0.5 h-3.5 w-px shrink-0" style="background: var(--border);"></span>
             <button id="btn-mustbuy-only" class="chip" title="只看必买或限量/签绘">
               <i data-lucide="flame" class="w-3 h-3"></i>
@@ -671,8 +676,9 @@
           <div>
             <label class="block text-xs font-medium mb-1" style="color: var(--text-sub);">谁买</label>
             <select id="field-owner" class="w-full px-2.5 py-2 rounded-lg border text-sm outline-none" style="background: var(--bg-page); border-color: var(--border);">
-              <option value="我">我</option>
-              <option value="朋友">朋友</option>
+              <option value="困困">困困</option>
+              <option value="井井">井井</option>
+              <option value="都吃">都吃</option>
             </select>
           </div>
           <div>
@@ -833,15 +839,19 @@
             </p>
 
             <div class="grid grid-cols-2 gap-2 pt-1">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span style="color: var(--text-muted);">归属：</span>
                 <label class="inline-flex items-center gap-1 cursor-pointer">
-                  <input type="radio" name="excel-import-owner" value="我" checked />
-                  <span>我</span>
+                  <input type="radio" name="excel-import-owner" value="困困" checked />
+                  <span>困困</span>
                 </label>
                 <label class="inline-flex items-center gap-1 cursor-pointer">
-                  <input type="radio" name="excel-import-owner" value="朋友" />
-                  <span>朋友</span>
+                  <input type="radio" name="excel-import-owner" value="井井" />
+                  <span>井井</span>
+                </label>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input type="radio" name="excel-import-owner" value="都吃" />
+                  <span>都吃</span>
                 </label>
               </div>
               <div class="flex items-center gap-2">
@@ -889,8 +899,8 @@
 
         <!-- Tab 2: Paste Import -->
         <div id="io-panel-paste" class="hidden space-y-3">
-          <p style="color: var(--text-sub);">每行一条，支持自动识别<strong>馆区、摊位号、名称、价格、必买/限量、朋友</strong>。可直接粘贴群聊记录或表格行：</p>
-          <textarea id="paste-import-textarea" rows="6" placeholder="示例：&#10;壹C08 星河插画集 65 必买&#10;贰A12 双闪吧唧套组 35 朋友 限量&#10;CPB16 官方限定立牌 88 day1" class="w-full p-2.5 rounded-lg border text-xs outline-none font-mono" style="background: var(--bg-page); border-color: var(--border);"></textarea>
+          <p style="color: var(--text-sub);">每行一条，支持自动识别<strong>馆区、摊位号、名称、价格、必买/限量、困困/井井/都吃</strong>。可直接粘贴群聊记录或表格行：</p>
+          <textarea id="paste-import-textarea" rows="6" placeholder="示例：&#10;壹C08 星河插画集 65 必买&#10;贰A12 双闪吧唧套组 35 井井 限量&#10;CPB16 官方限定立牌 88 day1" class="w-full p-2.5 rounded-lg border text-xs outline-none font-mono" style="background: var(--bg-page); border-color: var(--border);"></textarea>
           <div class="flex items-center justify-between">
             <span style="color: var(--text-muted);">未写馆区时默认归入「壹 1.1H」</span>
             <button id="btn-run-paste-import" class="px-4 py-1.5 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-95" style="background: var(--accent-teal);">
@@ -1009,7 +1019,7 @@
         {
           id: 'sample_1', isSample: true,
           hall: '壹 1.1H', booth: 'C08', name: '《冬日漫游》全彩插画集',
-          price: 68, qty: 1, type: '本子', status: '待买', owner: '我',
+          price: 68, qty: 1, type: '本子', status: '待买', owner: '困困',
           day: 'day1', priority: '必买', limited: true,
           saleMode: '场贩', pickupDeadline: '', openTime: '10:00',
           stockD1: 80, stockD2: 40, fandom: '原创', author: '白昼社',
@@ -1018,7 +1028,7 @@
         {
           id: 'sample_2', isSample: true,
           hall: '贰 2.1H', booth: 'A14', name: '双闪吧唧套组（4枚入）',
-          price: 52, qty: 2, type: '谷子', status: '待买', owner: '朋友',
+          price: 52, qty: 2, type: '谷子', status: '待买', owner: '井井',
           day: '双日', priority: '必买', limited: false,
           saleMode: '场取', pickupDeadline: 'day1 14:30', openTime: '10:30',
           stockD1: '', stockD2: '', fandom: '热门番剧', author: '糖霜工坊',
@@ -1027,7 +1037,7 @@
         {
           id: 'sample_3', isSample: true,
           hall: '叁 3H', booth: 'H05', name: '纪念明信片无料',
-          price: 0, qty: 1, type: '无料', status: '已买', owner: '我',
+          price: 0, qty: 1, type: '无料', status: '已买', owner: '困困',
           day: 'day1', priority: '想要', limited: false,
           saleMode: '场贩', pickupDeadline: '', openTime: '11:00',
           stockD1: 100, stockD2: '', fandom: '同人专区', author: '阿橘',
@@ -1036,7 +1046,7 @@
         {
           id: 'sample_4', isSample: true,
           hall: '肆 4.1H', booth: 'M12', name: '亚克力流沙麻将挂件',
-          price: 45, qty: 1, type: '谷子', status: '待买', owner: '朋友',
+          price: 45, qty: 1, type: '谷子', status: '待买', owner: '井井',
           day: 'day2', priority: '想要', limited: true,
           saleMode: '场贩', pickupDeadline: '', openTime: '10:00',
           stockD1: 30, stockD2: 30, fandom: '游戏同人', author: '星屑屋',
@@ -1045,7 +1055,7 @@
         {
           id: 'sample_5', isSample: true,
           hall: 'CPB 5.1H', booth: '16', name: '场限纪念色纸 + 集章打卡',
-          price: 38, qty: 1, type: '打卡', status: '待买', owner: '我',
+          price: 38, qty: 1, type: '打卡', status: '待买', owner: '困困',
           day: '双日', priority: '随缘', limited: false,
           saleMode: '场贩', pickupDeadline: '', openTime: '09:30',
           stockD1: '', stockD2: '', fandom: '官方企划', author: '官方摊位',
@@ -1054,7 +1064,7 @@
         {
           id: 'sample_6', isSample: true,
           hall: '捌 8.1H', booth: 'B22', name: '长篇小说合志《夜航船》',
-          price: 75, qty: 1, type: '本子', status: '待买', owner: '朋友',
+          price: 75, qty: 1, type: '本子', status: '待买', owner: '井井',
           day: 'day1', priority: '必买', limited: true,
           saleMode: '场贩', pickupDeadline: '', openTime: '10:00',
           stockD1: 50, stockD2: 20, fandom: '小说合志', author: '南风企划组',
@@ -1182,6 +1192,13 @@
         return '壹 1.1H';
       }
 
+      function normalizeOwner(raw) {
+        const s = String(raw || '').trim();
+        if (s === '井井' || s === '朋友') return '井井';
+        if (s === '都吃' || s === '两人' || s === '共同') return '都吃';
+        return '困困';
+      }
+
       function formatYen(num) {
         const n = Number(num) || 0;
         return Number.isInteger(n) ? `¥${n}` : `¥${n.toFixed(1)}`;
@@ -1236,7 +1253,7 @@
 
         const filtered = state.items.filter((item) => {
           if (f.status !== '全部' && item.status !== f.status) return false;
-          if (f.owner !== '全部' && item.owner !== f.owner) return false;
+          if (f.owner !== '全部' && item.owner !== f.owner && item.owner !== '都吃') return false;
           if (f.hall !== '全部' && item.hall !== f.hall) return false;
           if (f.day !== '全部' && item.day !== f.day) return false;
           if (f.type !== '全部' && item.type !== f.type) return false;
@@ -1451,7 +1468,7 @@
                   <div class="flex flex-wrap items-center gap-1 mt-1.5">
                     ${item.priority === '必买' ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background: var(--accent-rose-soft); color: var(--accent-rose);">必买</span>` : ''}
                     ${item.limited ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold" style="background: var(--accent-amber-soft); color: var(--accent-amber);">限量/签绘</span>` : ''}
-                    <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.owner || '我')}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.owner || '困困')}</span>
                     <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.type)}</span>
                     <span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-subtle); color: var(--text-sub);">${escapeHtml(item.day)}</span>
                     ${item.saleMode && item.saleMode !== '不指定' ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium" style="background: var(--accent-warm-soft); color: var(--accent-warm);">${escapeHtml(item.saleMode)}</span>` : ''}
@@ -1519,7 +1536,7 @@
         const q = f.search.trim().toLowerCase();
         const mapScopeItems = state.items.filter((item) => {
           if (f.status !== '全部' && item.status !== f.status) return false;
-          if (f.owner !== '全部' && item.owner !== f.owner) return false;
+          if (f.owner !== '全部' && item.owner !== f.owner && item.owner !== '都吃') return false;
           if (f.day !== '全部' && item.day !== f.day) return false;
           if (f.type !== '全部' && item.type !== f.type) return false;
           if (f.saleMode !== '全部' && item.saleMode !== f.saleMode) return false;
@@ -1631,7 +1648,7 @@
                   </div>
                   <div class="text-[10px] mt-0.5 flex items-center gap-2" style="color: var(--text-muted);">
                     <span>${formatYen((Number(item.price) || 0) * Math.max(1, Number(item.qty) || 1))}</span>
-                    <span>${escapeHtml(item.owner || '我')}</span>
+                    <span>${escapeHtml(item.owner || '困困')}</span>
                     ${item.pickupDeadline ? `<span style="color: var(--accent-rose);">截止 ${escapeHtml(item.pickupDeadline)}</span>` : ''}
                   </div>
                 </div>
@@ -1669,13 +1686,29 @@
 
       function setupMapPanZoom() {
         const viewport = document.getElementById('map-viewport');
+        const svg = document.getElementById('venue-svg');
         let dragging = false;
+        let movedEnough = false;
         let startX = 0, startY = 0;
         let originX = 0, originY = 0;
 
+        // Helper: convert client coordinates (px) to SVG viewBox coordinates (0..1000, 0..760)
+        const clientToSvg = (clientX, clientY) => {
+          const pt = svg.createSVGPoint();
+          pt.x = clientX;
+          pt.y = clientY;
+          const ctm = svg.getScreenCTM();
+          if (!ctm) return { x: 500, y: 380 };
+          const inv = pt.matrixTransform(ctm.inverse());
+          return { x: inv.x, y: inv.y };
+        };
+
+        // ---- Desktop Mouse Drag & Wheel ----
         viewport.addEventListener('pointerdown', (e) => {
-          if (e.target.closest('.hall-group')) return; // let click trigger hall select
+          if (e.pointerType === 'touch') return; // handled by dedicated touch listeners below
+          if (e.target.closest('.hall-group')) return;
           dragging = true;
+          movedEnough = false;
           startX = e.clientX;
           startY = e.clientY;
           originX = state.mapTransform.x;
@@ -1684,7 +1717,7 @@
         });
 
         viewport.addEventListener('pointermove', (e) => {
-          if (!dragging) return;
+          if (e.pointerType === 'touch' || !dragging) return;
           const rect = viewport.getBoundingClientRect();
           const scaleRatio = 1000 / Math.max(rect.width, 1);
           state.mapTransform.x = originX + (e.clientX - startX) * scaleRatio;
@@ -1692,13 +1725,110 @@
           applyMapTransform();
         });
 
-        viewport.addEventListener('pointerup', () => { dragging = false; });
-        viewport.addEventListener('pointercancel', () => { dragging = false; });
+        viewport.addEventListener('pointerup', (e) => {
+          if (e.pointerType === 'touch') return;
+          dragging = false;
+        });
+        viewport.addEventListener('pointercancel', (e) => {
+          if (e.pointerType === 'touch') return;
+          dragging = false;
+        });
 
         viewport.addEventListener('wheel', (e) => {
           e.preventDefault();
-          zoomMap(e.deltaY < 0 ? 1.12 : 0.89);
+          const factor = e.deltaY < 0 ? 1.12 : 0.89;
+          const nextScale = Math.min(3.2, Math.max(0.6, state.mapTransform.scale * factor));
+          const focus = clientToSvg(e.clientX, e.clientY);
+          const ratio = nextScale / state.mapTransform.scale;
+          state.mapTransform.x = focus.x - (focus.x - state.mapTransform.x) * ratio;
+          state.mapTransform.y = focus.y - (focus.y - state.mapTransform.y) * ratio;
+          state.mapTransform.scale = nextScale;
+          applyMapTransform();
         }, { passive: false });
+
+        // ---- Mobile Touch: 1-Finger Pan & 2-Finger Pinch-to-Zoom ----
+        let touchMode = null; // 'pan' | 'pinch'
+        let pinchStartDist = 0;
+        let pinchStartScale = 1;
+        let pinchStartMidSvg = { x: 500, y: 380 };
+        let pinchStartTransform = { x: 0, y: 0, scale: 1 };
+        let panStartSvg = { x: 0, y: 0 };
+        let panStartTransform = { x: 0, y: 0 };
+        let touchStartClient = { x: 0, y: 0 };
+
+        const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const getTouchMid = (t1, t2) => ({ x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 });
+
+        viewport.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 2) {
+            e.preventDefault();
+            touchMode = 'pinch';
+            movedEnough = true;
+            const t1 = e.touches[0], t2 = e.touches[1];
+            pinchStartDist = Math.max(10, getTouchDist(t1, t2));
+            pinchStartScale = state.mapTransform.scale;
+            const mid = getTouchMid(t1, t2);
+            pinchStartMidSvg = clientToSvg(mid.x, mid.y);
+            pinchStartTransform = { ...state.mapTransform };
+          } else if (e.touches.length === 1) {
+            touchMode = 'pan';
+            movedEnough = false;
+            const t = e.touches[0];
+            touchStartClient = { x: t.clientX, y: t.clientY };
+            panStartSvg = clientToSvg(t.clientX, t.clientY);
+            panStartTransform = { x: state.mapTransform.x, y: state.mapTransform.y };
+          }
+        }, { passive: false });
+
+        viewport.addEventListener('touchmove', (e) => {
+          if (touchMode === 'pinch' && e.touches.length === 2) {
+            e.preventDefault();
+            const t1 = e.touches[0], t2 = e.touches[1];
+            const dist = getTouchDist(t1, t2);
+            const mid = getTouchMid(t1, t2);
+            const curMidSvg = clientToSvg(mid.x, mid.y);
+
+            const nextScale = Math.min(3.5, Math.max(0.6, pinchStartScale * (dist / pinchStartDist)));
+            const ratio = nextScale / pinchStartTransform.scale;
+            // Zoom anchored at pinch midpoint + follow finger midpoint translation
+            state.mapTransform.scale = nextScale;
+            state.mapTransform.x = curMidSvg.x - (pinchStartMidSvg.x - pinchStartTransform.x) * ratio;
+            state.mapTransform.y = curMidSvg.y - (pinchStartMidSvg.y - pinchStartTransform.y) * ratio;
+            applyMapTransform();
+          } else if (touchMode === 'pan' && e.touches.length === 1) {
+            const t = e.touches[0];
+            const movePx = Math.hypot(t.clientX - touchStartClient.x, t.clientY - touchStartClient.y);
+            if (movePx > 6) {
+              movedEnough = true;
+              e.preventDefault();
+              const curSvg = clientToSvg(t.clientX, t.clientY);
+              state.mapTransform.x = panStartTransform.x + (curSvg.x - panStartSvg.x);
+              state.mapTransform.y = panStartTransform.y + (curSvg.y - panStartSvg.y);
+              applyMapTransform();
+            }
+          }
+        }, { passive: false });
+
+        viewport.addEventListener('touchend', (e) => {
+          if (e.touches.length === 1) {
+            // Transition smoothly from 2-finger pinch back to 1-finger pan
+            touchMode = 'pan';
+            const t = e.touches[0];
+            touchStartClient = { x: t.clientX, y: t.clientY };
+            panStartSvg = clientToSvg(t.clientX, t.clientY);
+            panStartTransform = { x: state.mapTransform.x, y: state.mapTransform.y };
+          } else if (e.touches.length === 0) {
+            touchMode = null;
+          }
+        });
+
+        // Prevent accidental hall click right after a drag/pinch gesture
+        svg.addEventListener('click', (e) => {
+          if (movedEnough) {
+            e.stopPropagation();
+            movedEnough = false;
+          }
+        }, true);
       }
 
       // ================= ITEM MODAL LOGIC =================
@@ -1718,7 +1848,7 @@
         document.getElementById('field-qty').value = item ? (item.qty || 1) : 1;
         document.getElementById('field-type').value = item ? (item.type || '本子') : '本子';
         document.getElementById('field-day').value = item ? (item.day || '双日') : '双日';
-        document.getElementById('field-owner').value = item ? (item.owner || '我') : '我';
+        document.getElementById('field-owner').value = item ? (item.owner || '困困') : '困困';
         document.getElementById('field-priority').value = item ? (item.priority || '想要') : '想要';
         document.getElementById('field-limited').checked = item ? Boolean(item.limited) : false;
         document.getElementById('field-status').value = item ? (item.status || '待买') : '待买';
@@ -1781,8 +1911,10 @@
           let limited = false;
           if (/限量|签绘/.test(rest)) { limited = true; rest = rest.replace(/限量|签绘/g, '').trim(); }
 
-          let owner = '我';
-          if (/朋友/.test(rest)) { owner = '朋友'; rest = rest.replace(/朋友/g, '').trim(); }
+          let owner = '困困';
+          if (/都吃/.test(rest)) { owner = '都吃'; rest = rest.replace(/都吃/g, '').trim(); }
+          else if (/井井|朋友/.test(rest)) { owner = '井井'; rest = rest.replace(/井井|朋友/g, '').trim(); }
+          else if (/困困/.test(rest)) { owner = '困困'; rest = rest.replace(/困困/g, '').trim(); }
 
           let day = '双日';
           if (/day1|d1/i.test(rest)) { day = 'day1'; rest = rest.replace(/day1|d1/ig, '').trim(); }
@@ -1820,7 +1952,7 @@
         const qty = Math.max(1, Number(raw.qty ?? raw.quantity ?? raw.数量 ?? 1) || 1);
         const type = raw.type || raw.类型 || '本子';
         const status = ['待买', '已买', '未买到'].includes(raw.status || raw.状态) ? (raw.status || raw.状态) : '待买';
-        const owner = raw.owner === '朋友' ? '朋友' : '我';
+        const owner = normalizeOwner(raw.owner || raw.谁买 || raw.归属);
         const day = ['布展日', '双日', 'day1', 'day2'].includes(raw.day || raw.购买日期) ? (raw.day || raw.购买日期) : '双日';
         const priority = ['必买', '想要', '随缘'].includes(raw.priority || raw.优先级) ? (raw.priority || raw.优先级) : (raw.mustBuy ? '必买' : '想要');
         const limited = Boolean(raw.limited || raw.限量);
@@ -1963,7 +2095,7 @@
           const combinedNote = [cppMetaParts.length ? `[${cppMetaParts.join(' · ')}]` : '', rawNote].filter(Boolean).join(' ');
 
           const dayVal = cDay >= 0 && row[cDay] ? String(row[cDay]).trim() : detectedDay;
-          const ownerVal = cOwner >= 0 && String(row[cOwner] || '').trim() === '朋友' ? '朋友' : (defaultOwner || '我');
+          const ownerVal = cOwner >= 0 && String(row[cOwner] || '').trim() ? normalizeOwner(row[cOwner]) : normalizeOwner(defaultOwner);
           const priceVal = cPrice >= 0 ? (Number(String(row[cPrice] ?? '').replace(/[^\d.]/g, '')) || 0) : 0;
           const heatVal = cHeat >= 0 ? (Number(String(row[cHeat] ?? '').replace(/[^\d.]/g, '')) || 0) : 0;
 
@@ -2037,7 +2169,7 @@
 
       async function handleSpreadsheetFile(file) {
         if (!file) return;
-        const owner = document.querySelector('input[name="excel-import-owner"]:checked')?.value || '我';
+        const owner = document.querySelector('input[name="excel-import-owner"]:checked')?.value || '困困';
         const lowerName = file.name.toLowerCase();
         let matrix = [];
 
@@ -2121,7 +2253,7 @@
           const qty = Math.max(1, Number(i.qty) || 1);
           lines.push([
             i.hall, i.booth, i.name, i.price || 0, qty, (Number(i.price) || 0) * qty,
-            i.status, i.owner || '我', i.type, i.day, i.priority, i.limited ? '是' : '',
+            i.status, i.owner || '困困', i.type, i.day, i.priority, i.limited ? '是' : '',
             i.saleMode === '不指定' ? '' : i.saleMode, i.pickupDeadline, i.openTime,
             i.fandom, i.author, i.heat || '', i.note, i.link
           ].map(csvEscape).join(','));
@@ -2635,7 +2767,7 @@
         document.getElementById('btn-confirm-excel-import').addEventListener('click', async () => {
           const pending = state.pendingExcelImport;
           if (!pending || !pending.items.length) return;
-          const owner = document.querySelector('input[name="excel-import-owner"]:checked')?.value || '我';
+          const owner = document.querySelector('input[name="excel-import-owner"]:checked')?.value || '困困';
           const mode = document.querySelector('input[name="excel-import-mode"]:checked')?.value || 'merge';
           const clearSamples = document.getElementById('chk-excel-clear-samples').checked;
 
@@ -2807,7 +2939,13 @@
 
         const stored = await loadItemsFromStorage();
         if (stored !== null) {
-          state.items = stored;
+          let migrated = false;
+          state.items = stored.map((item) => {
+            const norm = normalizeOwner(item.owner);
+            if (norm !== item.owner) { migrated = true; return { ...item, owner: norm }; }
+            return item;
+          });
+          if (migrated) await saveItemsToStorage(state.items);
         } else {
           state.items = SAMPLE_ITEMS.map((i) => ({ ...i }));
           await saveItemsToStorage(state.items);
