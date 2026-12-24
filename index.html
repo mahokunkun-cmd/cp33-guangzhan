@@ -200,6 +200,12 @@
           <span>添加展品</span>
         </button>
 
+        <button id="btn-open-cloud" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 transition" style="background: var(--accent-teal-soft); border-color: var(--accent-teal); color: var(--accent-teal);" title="GitHub 私有仓库云端同步">
+          <span id="cloud-status-dot" class="w-2 h-2 rounded-full shrink-0" style="background: #94a3b8;"></span>
+          <i data-lucide="cloud" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">云端同步</span>
+        </button>
+
         <button id="btn-open-io" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);" title="导入 Excel/JSON 与导出">
           <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
           <span class="hidden sm:inline">导入表格/导出</span>
@@ -966,6 +972,118 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: GITHUB CLOUD SYNC ================= -->
+  <div id="modal-cloud" class="no-print hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-lg max-h-[90vh] rounded-2xl shadow-xl border flex flex-col overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+      <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5" style="color: var(--accent-teal);"></i>
+          <h2 class="text-base font-bold">双人云端同步（GitHub 私有库）</h2>
+        </div>
+        <button id="btn-close-cloud-modal" class="p-1 rounded-lg hover:opacity-75" style="color: var(--text-sub);">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+        <!-- Status Banner -->
+        <div id="cloud-sync-status-card" class="p-3 rounded-xl border flex items-center justify-between gap-2" style="background: var(--bg-page); border-color: var(--border);">
+          <div class="min-w-0">
+            <div id="cloud-status-title" class="font-semibold" style="color: var(--text-main);">尚未配置云端同步</div>
+            <div id="cloud-status-sub" class="text-[11px] mt-0.5" style="color: var(--text-muted);">填入私有仓库名和 Token 后，清单与摊宣图可随时双人云端同步</div>
+          </div>
+          <button type="button" id="btn-cloud-smart-sync" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-95 transition" style="background: var(--accent-teal);">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>立即同步</span>
+          </button>
+        </div>
+
+        <!-- Quick Actions Row -->
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btn-cloud-pull" class="px-3 py-2 rounded-lg border font-medium flex items-center justify-center gap-1.5 hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);">
+            <i data-lucide="cloud-download" class="w-4 h-4" style="color: var(--accent-teal);"></i>
+            <span>仅从云端拉取</span>
+          </button>
+          <button type="button" id="btn-cloud-push" class="px-3 py-2 rounded-lg border font-medium flex items-center justify-center gap-1.5 hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);">
+            <i data-lucide="cloud-upload" class="w-4 h-4" style="color: var(--accent-warm);"></i>
+            <span>强制推送覆盖云端</span>
+          </button>
+        </div>
+
+        <!-- Config Form -->
+        <div class="p-3 rounded-xl border space-y-2.5" style="background: var(--bg-page); border-color: var(--border);">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold" style="color: var(--text-main);">仓库与 Token 设置（仅保存在本机浏览器）</span>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-copy-cloud-code" class="text-[11px] underline hover:opacity-80" style="color: var(--accent-teal);">复制口令发朋友</button>
+              <button type="button" id="btn-paste-cloud-code" class="text-[11px] underline hover:opacity-80" style="color: var(--accent-warm);">粘贴口令</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] mb-1" style="color: var(--text-sub);">GitHub 用户名</label>
+              <input id="cloud-owner" type="text" placeholder="mahokunkun-cmd" class="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none" style="background: var(--bg-card); border-color: var(--border);" />
+            </div>
+            <div>
+              <label class="block text-[11px] mb-1" style="color: var(--text-sub);">私有数据仓库名</label>
+              <input id="cloud-repo" type="text" placeholder="cp33-data" class="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none" style="background: var(--bg-card); border-color: var(--border);" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] mb-1" style="color: var(--text-sub);">分支</label>
+              <input id="cloud-branch" type="text" placeholder="main" class="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none" style="background: var(--bg-card); border-color: var(--border);" />
+            </div>
+            <div>
+              <label class="block text-[11px] mb-1" style="color: var(--text-sub);">云端文件名</label>
+              <input id="cloud-path" type="text" placeholder="wishlist.json" class="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none" style="background: var(--bg-card); border-color: var(--border);" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] mb-1" style="color: var(--text-sub);">GitHub Token（Fine-grained PAT，仅限此仓库读写）</label>
+            <div class="relative">
+              <input id="cloud-token" type="password" placeholder="github_pat_..." class="w-full pl-2.5 pr-14 py-1.5 rounded-lg border text-xs outline-none font-mono" style="background: var(--bg-card); border-color: var(--border);" />
+              <button type="button" id="btn-toggle-token-vis" class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] px-1.5 py-0.5 rounded" style="color: var(--text-sub);">显示</button>
+            </div>
+          </div>
+
+          <!-- Hidden paste config input row -->
+          <div id="cloud-code-paste-box" class="hidden pt-1 space-y-1.5">
+            <input id="cloud-code-input" type="text" placeholder="把朋友发来的同步配置口令粘贴到这里…" class="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none font-mono" style="background: var(--bg-card); border-color: var(--accent-teal);" />
+            <div class="flex justify-end gap-2">
+              <button type="button" id="btn-cancel-cloud-code" class="px-2 py-1 rounded border text-[11px]" style="border-color: var(--border);">取消</button>
+              <button type="button" id="btn-apply-cloud-code" class="px-2.5 py-1 rounded text-[11px] text-white" style="background: var(--accent-teal);">应用口令</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" style="color: var(--text-sub);">
+              <input id="cloud-auto-pull" type="checkbox" checked class="rounded accent-[#007862]" />
+              <span>打开网页时自动从云端拉取</span>
+            </label>
+            <button type="button" id="btn-save-cloud-cfg" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-95 transition" style="background: var(--accent-warm);">
+              保存配置
+            </button>
+          </div>
+        </div>
+
+        <!-- 1-Minute Setup Guide -->
+        <details class="p-3 rounded-xl border" style="background: var(--bg-card); border-color: var(--border);">
+          <summary class="cursor-pointer font-semibold select-none" style="color: var(--accent-teal);">1 分钟配置步骤（怎么建私有库和 Token）</summary>
+          <ol class="mt-2 space-y-1.5 list-decimal list-inside leading-relaxed" style="color: var(--text-sub);">
+            <li>打开 <a href="https://github.com/new" target="_blank" rel="noopener noreferrer" class="underline" style="color: var(--accent-teal);">github.com/new</a>，仓库名填 <code>cp33-data</code>，可见性选 <strong>Private（私有）</strong>，勾选 <strong>Add a README file</strong>，点 Create。</li>
+            <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="underline" style="color: var(--accent-teal);">创建 Fine-grained Token</a>：名称随便填，Repository access 选 <strong>Only select repositories → cp33-data</strong>。</li>
+            <li>展开下方 <strong>Permissions → Repository permissions</strong>，找到 <strong>Contents</strong> 改为 <strong>Read and write</strong>，拉到底部点 Generate token 并复制。</li>
+            <li>粘贴到上面保存即可；点「复制口令发朋友」把口令发给井井，对方点「粘贴口令」就能秒连同一个云端！</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden Quick Card Image Uploader -->
   <input id="quick-card-image-input" type="file" accept="image/*" multiple class="hidden" />
 
@@ -1096,7 +1214,18 @@
         editingImages: [], // temporary array of DataURLs for open modal
         pendingExcelImport: null, // { items, detectedDay, metaText }
         quickUploadTargetId: null,
-        lightbox: { itemId: null, index: 0 }
+        lightbox: { itemId: null, index: 0 },
+        deletedIds: {}, // { [id]: timestamp }
+        cloudConfig: {
+          owner: 'mahokunkun-cmd',
+          repo: 'cp33-data',
+          branch: 'main',
+          path: 'wishlist.json',
+          token: '',
+          autoPull: true
+        },
+        cloudSyncing: false,
+        lastSyncAt: '' 
       };
 
       // ================= INDEXEDDB + LOCALSTORAGE PERSISTENCE =================
@@ -1104,6 +1233,8 @@
       const STORE_NAME = 'app_state';
       const LS_KEY = 'cp33_fusion_items_fallback_v1';
       const LS_THEME_KEY = 'cp33_fusion_theme_v1';
+      const LS_CLOUD_KEY = 'cp33_github_sync_cfg_v1';
+      const LS_DELETED_KEY = 'cp33_deleted_ids_v1';
 
       function openDB() {
         return new Promise((resolve, reject) => {
@@ -2340,12 +2471,336 @@
         }
       }
 
+      // ================= GITHUB PRIVATE REPO CLOUD SYNC =================
+      function saveDeletedIds() {
+        try { localStorage.setItem(LS_DELETED_KEY, JSON.stringify(state.deletedIds)); } catch (e) {}
+      }
+
+      function loadCloudConfig() {
+        try {
+          const raw = localStorage.getItem(LS_CLOUD_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state.cloudConfig = { ...state.cloudConfig, ...parsed };
+          }
+        } catch (e) {}
+        try {
+          const rawDel = localStorage.getItem(LS_DELETED_KEY);
+          if (rawDel) state.deletedIds = JSON.parse(rawDel) || {};
+        } catch (e) {}
+      }
+
+      function saveCloudConfig() {
+        try { localStorage.setItem(LS_CLOUD_KEY, JSON.stringify(state.cloudConfig)); } catch (e) {}
+      }
+
+      function isCloudConfigured() {
+        const c = state.cloudConfig;
+        return Boolean(c.owner && c.repo && c.token);
+      }
+
+      function utf8ToBase64(str) {
+        const bytes = new TextEncoder().encode(str);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+      }
+
+      function base64ToUtf8(b64) {
+        const clean = String(b64 || '').replace(/\s+/g, '');
+        const binary = atob(clean);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return new TextDecoder().decode(bytes);
+      }
+
+      function updateCloudUI() {
+        const dot = document.getElementById('cloud-status-dot');
+        const title = document.getElementById('cloud-status-title');
+        const sub = document.getElementById('cloud-status-sub');
+        const configured = isCloudConfigured();
+
+        if (dot) {
+          dot.style.background = state.cloudSyncing ? '#f59e0b' : (configured ? '#10b981' : '#94a3b8');
+        }
+        if (title && sub) {
+          if (state.cloudSyncing) {
+            title.textContent = '正在与 GitHub 云端同步…';
+            sub.textContent = `${state.cloudConfig.owner}/${state.cloudConfig.repo}`;
+          } else if (configured) {
+            title.textContent = `已连接：${state.cloudConfig.owner}/${state.cloudConfig.repo}`;
+            sub.textContent = state.lastSyncAt
+              ? `上次同步：${state.lastSyncAt} · 按条目智能合并防覆盖`
+              : '配置已就绪，点击右侧「立即同步」即可与云端合并';
+          } else {
+            title.textContent = '尚未配置云端同步';
+            sub.textContent = '填入私有仓库名和 Token 后，清单与摊宣图可随时双人云端同步';
+          }
+        }
+      }
+
+      function populateCloudForm() {
+        const c = state.cloudConfig;
+        document.getElementById('cloud-owner').value = c.owner || '';
+        document.getElementById('cloud-repo').value = c.repo || '';
+        document.getElementById('cloud-branch').value = c.branch || 'main';
+        document.getElementById('cloud-path').value = c.path || 'wishlist.json';
+        document.getElementById('cloud-token').value = c.token || '';
+        document.getElementById('cloud-auto-pull').checked = c.autoPull !== false;
+        updateCloudUI();
+      }
+
+      function readCloudFormIntoState() {
+        state.cloudConfig = {
+          owner: document.getElementById('cloud-owner').value.trim(),
+          repo: document.getElementById('cloud-repo').value.trim(),
+          branch: document.getElementById('cloud-branch').value.trim() || 'main',
+          path: document.getElementById('cloud-path').value.trim() || 'wishlist.json',
+          token: document.getElementById('cloud-token').value.trim(),
+          autoPull: document.getElementById('cloud-auto-pull').checked
+        };
+        saveCloudConfig();
+        updateCloudUI();
+      }
+
+      async function githubFetchRemote() {
+        const { owner, repo, branch, path, token } = state.cloudConfig;
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28'
+        };
+        const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(path)}?ref=${encodeURIComponent(branch)}&_t=${Date.now()}`;
+        const res = await fetch(url, { headers, cache: 'no-store' });
+
+        if (res.status === 404) {
+          return { exists: false, sha: null, items: [], deletedIds: {} };
+        }
+        if (res.status === 401) throw new Error('Token 无效或已过期，请检查 Fine-grained Token');
+        if (res.status === 403) throw new Error('Token 缺少该仓库 Contents 读写权限');
+        if (!res.ok) throw new Error(`拉取失败 (HTTP ${res.status})`);
+
+        const data = await res.json();
+        let rawText = '';
+        if (data.content) {
+          rawText = base64ToUtf8(data.content);
+        } else if (data.sha) {
+          // Large file (>1MB): fetch via Git Blobs API
+          const blobUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs/${data.sha}`;
+          const blobRes = await fetch(blobUrl, { headers, cache: 'no-store' });
+          if (!blobRes.ok) throw new Error(`拉取大文件失败 (HTTP ${blobRes.status})`);
+          const blobData = await blobRes.json();
+          rawText = base64ToUtf8(blobData.content || '');
+        }
+
+        const parsed = rawText ? JSON.parse(rawText) : {};
+        const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.items) ? parsed.items : []);
+        const deletedIds = parsed && typeof parsed.deletedIds === 'object' && parsed.deletedIds ? parsed.deletedIds : {};
+        return {
+          exists: true,
+          sha: data.sha || null,
+          items: items.map((r, idx) => ({ ...normalizeImportedObject(r, idx), updatedAt: r.updatedAt || r.createdAt || 0 })),
+          deletedIds
+        };
+      }
+
+      async function githubPushRemote(items, deletedIds, sha) {
+        const { owner, repo, branch, path, token } = state.cloudConfig;
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          'X-GitHub-Api-Version': '2022-11-28'
+        };
+        const payload = {
+          version: 2,
+          syncedAt: new Date().toISOString(),
+          items,
+          deletedIds
+        };
+        const body = {
+          message: `sync wishlist (${items.length} items)`,
+          content: utf8ToBase64(JSON.stringify(payload)),
+          branch
+        };
+        if (sha) body.sha = sha;
+
+        const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(path)}`;
+        const res = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) });
+
+        if (res.status === 401) throw new Error('Token 无效或已过期');
+        if (res.status === 403) throw new Error('Token 缺少 Contents 写入权限');
+        if (res.status === 404) throw new Error('未找到私有仓库，请确认仓库名和分支名正确');
+        if (res.status === 409) throw new Error('云端刚被对方更新，请再点一次「立即同步」自动合并');
+        if (!res.ok) throw new Error(`上传失败 (HTTP ${res.status})`);
+        return await res.json();
+      }
+
+      function mergeCloudData(localItems, localDeleted, remoteItems, remoteDeleted) {
+        // Merge deletion tombstones
+        const mergedDeleted = { ...localDeleted };
+        Object.keys(remoteDeleted || {}).forEach((id) => {
+          mergedDeleted[id] = Math.max(mergedDeleted[id] || 0, Number(remoteDeleted[id]) || 0);
+        });
+
+        // Exclude sample items if real items exist on either side
+        const hasReal = localItems.some((i) => !i.isSample) || remoteItems.some((i) => !i.isSample);
+        const map = new Map();
+
+        const consider = (item) => {
+          if (hasReal && item.isSample) return;
+          const ts = Number(item.updatedAt || item.createdAt || 0);
+          const delTs = Number(mergedDeleted[item.id] || 0);
+          if (delTs > ts) return; // deleted more recently
+          const prev = map.get(item.id);
+          if (!prev || ts >= Number(prev.updatedAt || prev.createdAt || 0)) {
+            map.set(item.id, { ...item, owner: normalizeOwner(item.owner), updatedAt: ts });
+          }
+        };
+
+        remoteItems.forEach(consider);
+        localItems.forEach(consider);
+
+        return {
+          items: Array.from(map.values()),
+          deletedIds: mergedDeleted
+        };
+      }
+
+      async function runCloudSync(mode = 'smart', silent = false) {
+        if (!isCloudConfigured()) {
+          if (!silent) showToast('请先填写私有仓库名和 Token 并保存配置', 'error');
+          return;
+        }
+        if (state.cloudSyncing) return;
+        state.cloudSyncing = true;
+        updateCloudUI();
+
+        try {
+          const remote = await githubFetchRemote();
+
+          if (mode === 'pull') {
+            if (!remote.exists) {
+              if (!silent) showToast('云端还没有数据文件，请先点击「立即同步」上传', 'info');
+            } else {
+              const merged = mergeCloudData(state.items, state.deletedIds, remote.items, remote.deletedIds);
+              state.items = merged.items;
+              state.deletedIds = merged.deletedIds;
+              saveDeletedIds();
+              await saveItemsToStorage(state.items);
+              state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+              renderAll();
+              if (!silent) showToast(`已从云端拉取并合并（共 ${state.items.length} 条）`, 'success');
+            }
+          } else if (mode === 'push') {
+            const cleanItems = state.items.filter((i) => !i.isSample);
+            await githubPushRemote(cleanItems, state.deletedIds, remote.sha);
+            state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            if (!silent) showToast(`已推送 ${cleanItems.length} 条展品到云端`, 'success');
+          } else {
+            // Smart 2-way merge + push
+            const merged = mergeCloudData(state.items, state.deletedIds, remote.items, remote.deletedIds);
+            state.items = merged.items;
+            state.deletedIds = merged.deletedIds;
+            saveDeletedIds();
+            await saveItemsToStorage(state.items);
+            await githubPushRemote(state.items, state.deletedIds, remote.sha);
+            state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            renderAll();
+            if (!silent) showToast(`云端双向同步完成（共 ${state.items.length} 条）`, 'success');
+          }
+        } catch (err) {
+          if (!silent) showToast(err.message || '云端同步失败，请检查网络或配置', 'error');
+        } finally {
+          state.cloudSyncing = false;
+          updateCloudUI();
+        }
+      }
+
       // ================= EVENT WIRING =================
       function bindEvents() {
         // Header buttons
         document.getElementById('btn-open-add').addEventListener('click', () => openItemModal(null));
         document.getElementById('btn-open-io').addEventListener('click', () => {
           document.getElementById('modal-io').classList.remove('hidden');
+        });
+        document.getElementById('btn-open-cloud').addEventListener('click', () => {
+          populateCloudForm();
+          document.getElementById('modal-cloud').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-cloud-modal').addEventListener('click', () => {
+          document.getElementById('modal-cloud').classList.add('hidden');
+        });
+        document.getElementById('btn-toggle-token-vis').addEventListener('click', () => {
+          const inp = document.getElementById('cloud-token');
+          const btn = document.getElementById('btn-toggle-token-vis');
+          if (inp.type === 'password') { inp.type = 'text'; btn.textContent = '隐藏'; }
+          else { inp.type = 'password'; btn.textContent = '显示'; }
+        });
+        document.getElementById('btn-save-cloud-cfg').addEventListener('click', () => {
+          readCloudFormIntoState();
+          showToast('云端配置已保存到本机浏览器', 'success');
+        });
+        document.getElementById('btn-cloud-smart-sync').addEventListener('click', () => {
+          readCloudFormIntoState();
+          runCloudSync('smart', false);
+        });
+        document.getElementById('btn-cloud-pull').addEventListener('click', () => {
+          readCloudFormIntoState();
+          runCloudSync('pull', false);
+        });
+        document.getElementById('btn-cloud-push').addEventListener('click', () => {
+          readCloudFormIntoState();
+          runCloudSync('push', false);
+        });
+        document.getElementById('btn-copy-cloud-code').addEventListener('click', async () => {
+          readCloudFormIntoState();
+          if (!isCloudConfigured()) {
+            showToast('请先填好仓库名和 Token 再复制口令', 'error');
+            return;
+          }
+          const code = 'CP33SYNC:' + utf8ToBase64(JSON.stringify(state.cloudConfig));
+          try {
+            await navigator.clipboard.writeText(code);
+            showToast('已复制同步口令，发给朋友粘贴即可连上同一个云端', 'success');
+          } catch (e) {
+            const ta = document.createElement('textarea');
+            ta.value = code;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            showToast('已复制同步口令，发给朋友粘贴即可连上同一个云端', 'success');
+          }
+        });
+        document.getElementById('btn-paste-cloud-code').addEventListener('click', () => {
+          document.getElementById('cloud-code-paste-box').classList.toggle('hidden');
+          document.getElementById('cloud-code-input').focus();
+        });
+        document.getElementById('btn-cancel-cloud-code').addEventListener('click', () => {
+          document.getElementById('cloud-code-paste-box').classList.add('hidden');
+        });
+        document.getElementById('btn-apply-cloud-code').addEventListener('click', () => {
+          const raw = document.getElementById('cloud-code-input').value.trim();
+          if (!raw.startsWith('CP33SYNC:')) {
+            showToast('口令格式不对，请完整复制 CP33SYNC: 开头的内容', 'error');
+            return;
+          }
+          try {
+            const cfg = JSON.parse(base64ToUtf8(raw.slice('CP33SYNC:'.length)));
+            state.cloudConfig = { ...state.cloudConfig, ...cfg };
+            saveCloudConfig();
+            populateCloudForm();
+            document.getElementById('cloud-code-input').value = '';
+            document.getElementById('cloud-code-paste-box').classList.add('hidden');
+            showToast('口令导入成功！正在拉取云端清单…', 'success');
+            runCloudSync('pull', false);
+          } catch (e) {
+            showToast('口令解析失败，请重新复制', 'error');
+          }
         });
         document.getElementById('btn-save-map-png').addEventListener('click', exportMapPNG);
 
@@ -2425,6 +2880,7 @@
             const item = state.items.find((i) => i.id === removeCardImgBtn.dataset.id);
             if (!item || !Array.isArray(item.images)) return;
             item.images.splice(Number(removeCardImgBtn.dataset.idx), 1);
+            item.updatedAt = Date.now();
             await saveItemsToStorage(state.items);
             renderAll();
             showToast('已移除该图片');
@@ -2445,6 +2901,7 @@
             if (!item) return;
             const nextMap = { '待买': '已买', '已买': '未买到', '未买到': '待买' };
             item.status = nextMap[item.status] || '已买';
+            item.updatedAt = Date.now();
             await saveItemsToStorage(state.items);
             renderAll();
             showToast(`「${item.name}」已标记为：${item.status}`, item.status === '已买' ? 'success' : 'info');
@@ -2508,6 +2965,7 @@
           const item = state.items.find((i) => i.id === btn.dataset.id);
           if (!item) return;
           item.status = item.status === '已买' ? '待买' : '已买';
+          item.updatedAt = Date.now();
           await saveItemsToStorage(state.items);
           renderAll();
           showToast(`${item.booth} ${item.name} → ${item.status}`, item.status === '已买' ? 'success' : 'info');
@@ -2646,6 +3104,7 @@
               const dataUrl = await compressImageFile(f);
               item.images.push(dataUrl);
             }
+            item.updatedAt = Date.now();
             await saveItemsToStorage(state.items);
             renderAll();
             showToast(`已将 ${imgFiles.length} 张图片粘贴到「${item.name}」`, 'success');
@@ -2689,7 +3148,8 @@
             images: [...state.editingImages],
             createdAt: existingId
               ? (state.items.find((i) => i.id === existingId)?.createdAt || Date.now())
-              : Date.now()
+              : Date.now(),
+            updatedAt: Date.now()
           };
 
           if (existingId) {
@@ -2710,6 +3170,8 @@
           const existingId = document.getElementById('field-id').value;
           if (!existingId) return;
           state.items = state.items.filter((i) => i.id !== existingId);
+          state.deletedIds[existingId] = Date.now();
+          saveDeletedIds();
           if (state.selectedItemId === existingId) state.selectedItemId = null;
           await saveItemsToStorage(state.items);
           closeItemModal();
@@ -2878,6 +3340,7 @@
             const dataUrl = await compressImageFile(f);
             item.images.push(dataUrl);
           }
+          item.updatedAt = Date.now();
           await saveItemsToStorage(state.items);
           renderAll();
           showToast(`已上传 ${files.length} 张图片，点击缩略图可放大预览`, 'success');
@@ -2951,10 +3414,15 @@
           await saveItemsToStorage(state.items);
         }
 
+        loadCloudConfig();
         bindEvents();
         setupMapPanZoom();
         switchMobileTab('list');
         renderAll();
+        updateCloudUI();
+        if (isCloudConfigured() && state.cloudConfig.autoPull) {
+          runCloudSync('pull', true);
+        }
       }
 
       window.addEventListener('DOMContentLoaded', init);
