@@ -207,6 +207,12 @@
         padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);
       }
     }
+    @keyframes routeDashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    .route-animated-path {
+      animation: routeDashFlow 1.4s linear infinite;
+    }
   </style>
 </head>
 <body class="overflow-hidden">
@@ -239,6 +245,11 @@
           <span id="cloud-status-dot" class="w-2 h-2 rounded-full shrink-0" style="background: #94a3b8;"></span>
           <i data-lucide="cloud" class="w-4 h-4"></i>
           <span id="cloud-btn-label" class="hidden sm:inline">云端同步</span>
+        </button>
+
+        <button id="btn-open-route" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 transition" style="background: var(--accent-warm-soft); border-color: var(--accent-warm); color: var(--accent-warm);" title="智能逛展路线规划">
+          <i data-lucide="route" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">路线规划</span>
         </button>
 
         <button id="btn-open-io" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);" title="导入 Excel/JSON 与导出">
@@ -405,6 +416,10 @@
           </div>
 
           <div class="pointer-events-auto flex items-center gap-1.5">
+            <button id="btn-map-route-toggle" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium shadow-sm border hover:opacity-90 transition" style="background: rgba(255,255,255,0.94); border-color: var(--accent-warm); color: var(--accent-warm);" title="打开路线规划或在地图显示路线">
+              <i data-lucide="route" class="w-3.5 h-3.5"></i>
+              <span id="map-route-toggle-label">路线规划</span>
+            </button>
             <button id="btn-clear-map-filter" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-white shadow-sm hover:opacity-90 transition" style="background: var(--accent-teal);">
               <i data-lucide="x" class="w-3.5 h-3.5"></i>
               <span id="clear-map-filter-label">取消选中馆</span>
@@ -472,6 +487,9 @@
                 <stop offset="0%" stop-color="#eaf7fc" />
                 <stop offset="100%" stop-color="#f2fbfe" />
               </linearGradient>
+              <marker id="routeArrowHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e11d48" />
+              </marker>
             </defs>
 
             <g id="map-pan-zoom-layer">
@@ -665,6 +683,8 @@
                 <circle cx="0" cy="0" r="68" fill="#e6f5fa" stroke="#5aa6bf" stroke-width="3" />
                 <text x="0" y="6" text-anchor="middle" font-size="22" font-weight="800" fill="#3a859e" letter-spacing="2">中央广场</text>
               </g>
+              <!-- ================= OVERVIEW ROUTE OVERLAY ================= -->
+              <g id="map-route-layer" class="pointer-events-none"></g>
             </g>
           </svg>
         </div>
@@ -1187,6 +1207,173 @@
     </div>
   </div>
 
+
+  <!-- ================= DETAILED HALL INTERIOR MAP MODAL (1.1H PROTOTYPE) ================= -->
+  <div id="modal-hall-detail" class="no-print hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-2 sm:p-4">
+    <div class="w-full max-w-6xl h-[92vh] sm:h-[88vh] rounded-2xl shadow-2xl border flex flex-col overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+      <!-- Modal Header -->
+      <div class="shrink-0 px-3.5 sm:px-5 py-2.5 border-b flex flex-col gap-2" style="border-color: var(--border); background: var(--bg-card);">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="hall-detail-badge" class="px-2 py-0.5 rounded-md text-xs font-extrabold text-white shrink-0" style="background: #e67e22;">1.1</span>
+            <div class="min-w-0">
+              <h3 id="hall-detail-title" class="text-sm sm:text-base font-bold truncate">同人壹馆 (1.1H) · 馆内精准分布图</h3>
+              <p id="hall-detail-sub" class="text-[11px] truncate" style="color: var(--text-muted);">双指缩放/滚轮放大 · 点击摊位标或右侧列表查看详情并打卡</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-detail-zoom-out" type="button" class="w-8 h-8 rounded-lg border flex items-center justify-center text-sm font-bold hover:opacity-80" style="background: var(--bg-page); border-color: var(--border);" title="缩小">−</button>
+          <button id="btn-detail-zoom-in" type="button" class="w-8 h-8 rounded-lg border flex items-center justify-center text-sm font-bold hover:opacity-80" style="background: var(--bg-page); border-color: var(--border);" title="放大">+</button>
+          <button id="btn-detail-route-toggle" type="button" class="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border text-xs font-semibold hover:opacity-90 transition" style="background: var(--bg-page); border-color: var(--border); color: var(--text-sub);" title="显示/隐藏本馆扫摊顺序连线">
+            <i data-lucide="route" class="w-3.5 h-3.5"></i>
+            <span id="detail-route-toggle-label">馆内路线</span>
+          </button>
+          <button id="btn-detail-zoom-reset" type="button" class="px-2.5 h-8 rounded-lg border text-xs font-medium hover:opacity-80" style="background: var(--bg-page); border-color: var(--border);">重置</button>
+          <button id="btn-close-hall-detail" type="button" class="w-8 h-8 rounded-lg border flex items-center justify-center hover:opacity-80" style="background: var(--bg-page); border-color: var(--border);" title="关闭">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        </div>
+        <!-- Quick Hall Switcher Bar -->
+        <div id="hall-detail-switcher" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]"></div>
+      </div>
+
+      <!-- Modal Body: Map Canvas + Side/Bottom Booth List -->
+      <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+        <!-- Left/Top: Interactive 1.1H Floorplan Viewport -->
+        <div id="hall-detail-viewport" class="relative flex-1 min-h-[54%] lg:min-h-0 overflow-hidden map-grid-bg cursor-grab active:cursor-grabbing" style="touch-action: none; -webkit-user-select: none; user-select: none;">
+          <svg id="hall-detail-svg" viewBox="0 0 1200 660" class="w-full h-full" xmlns="http://www.w3.org/2000/svg"></svg>
+
+          <!-- Floating Legend -->
+          <div class="absolute bottom-2.5 left-2.5 px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-3 shadow-sm pointer-events-none" style="background: rgba(255,255,255,0.92); border-color: var(--border); color: var(--text-sub);">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#007862;"></span>待买</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#ed425f;"></span>必买/选中</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#94a3b8;"></span>已买</span>
+          </div>
+
+          <!-- Selected Pin Quick Card -->
+          <div id="hall-detail-pin-card" class="hidden absolute top-2.5 left-2.5 right-2.5 sm:right-auto sm:max-w-sm p-2.5 rounded-xl border shadow-lg flex items-center justify-between gap-2.5" style="background: rgba(255,255,255,0.96); border-color: var(--accent-rose);">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span id="detail-pin-booth" class="px-1.5 py-0.5 rounded text-xs font-extrabold text-white shrink-0" style="background: var(--accent-rose);"></span>
+                <span id="detail-pin-name" class="text-xs sm:text-sm font-bold truncate"></span>
+              </div>
+              <div id="detail-pin-meta" class="text-[11px] mt-0.5 truncate" style="color: var(--text-sub);"></div>
+            </div>
+            <button id="btn-detail-pin-toggle" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 border transition"></button>
+          </div>
+        </div>
+
+        <!-- Right/Bottom: 1.1H Booth List -->
+        <aside class="w-full lg:w-[300px] xl:w-[320px] h-[40%] lg:h-full shrink-0 border-t lg:border-t-0 lg:border-l flex flex-col min-h-0" style="background: var(--bg-page); border-color: var(--border);">
+          <div class="px-3 py-2 border-b flex items-center justify-between text-xs font-semibold shrink-0" style="background: var(--bg-card); border-color: var(--border); color: var(--text-sub);">
+            <span id="hall-detail-list-title">本馆摊位清单</span>
+            <span class="text-[10px] font-normal" style="color: var(--text-muted);">点击定位摊位</span>
+          </div>
+          <div id="hall-detail-list" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: ROUTE PLANNER ================= -->
+  <div id="modal-route" class="no-print hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-2 sm:p-4">
+    <div class="w-full max-w-4xl max-h-[92vh] sm:max-h-[88vh] rounded-2xl shadow-2xl border flex flex-col overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+      <!-- Modal Header -->
+      <div class="shrink-0 px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-2" style="border-color: var(--border); background: var(--bg-card);">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style="background: var(--accent-warm);">
+            <i data-lucide="route" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-bold truncate">CP33 逛展路线规划</h3>
+            <p class="text-[11px] truncate" style="color: var(--text-muted);">按四叶草真实动线自动排馆与排摊 · 支持手动调序与地图实时联动</p>
+          </div>
+        </div>
+        <button id="btn-close-route" type="button" class="w-8 h-8 rounded-lg border flex items-center justify-center hover:opacity-80 shrink-0" style="background: var(--bg-page); border-color: var(--border);" title="关闭">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Controls Bar -->
+      <div class="shrink-0 px-4 sm:px-5 py-3 border-b space-y-2.5" style="background: var(--bg-page); border-color: var(--border);">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <!-- Person -->
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-muted);">逛展人员</label>
+            <div class="grid grid-cols-3 gap-1 p-0.5 rounded-lg border" style="background: var(--bg-card); border-color: var(--border);">
+              <button type="button" class="route-owner-btn py-1 rounded-md text-xs font-medium transition" data-route-owner="全部">全员</button>
+              <button type="button" class="route-owner-btn py-1 rounded-md text-xs font-medium transition" data-route-owner="困困">困困</button>
+              <button type="button" class="route-owner-btn py-1 rounded-md text-xs font-medium transition" data-route-owner="井井">井井</button>
+            </div>
+          </div>
+
+          <!-- Day -->
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-muted);">逛展日期</label>
+            <div class="grid grid-cols-3 gap-1 p-0.5 rounded-lg border" style="background: var(--bg-card); border-color: var(--border);">
+              <button type="button" class="route-day-btn py-1 rounded-md text-xs font-medium transition" data-route-day="全部">全部</button>
+              <button type="button" class="route-day-btn py-1 rounded-md text-xs font-medium transition" data-route-day="day1">Day1</button>
+              <button type="button" class="route-day-btn py-1 rounded-md text-xs font-medium transition" data-route-day="day2">Day2</button>
+            </div>
+          </div>
+
+          <!-- Entrance -->
+          <div>
+            <label for="route-entrance-select" class="block text-[11px] font-medium mb-1" style="color: var(--text-muted);">进馆起点</label>
+            <select id="route-entrance-select" class="w-full h-[30px] px-2 rounded-lg border text-xs outline-none" style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);">
+              <option value="metro2">2号线国展站 (西侧 4.1/5.1 进)</option>
+              <option value="hongqiao">虹桥枢纽 / 东侧 (1.1/8.1 进)</option>
+              <option value="north">北广场 / 北厅 NH (2.1/3.1 进)</option>
+            </select>
+          </div>
+
+          <!-- Strategy -->
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--text-muted);">排线策略</label>
+            <div class="grid grid-cols-2 gap-1 p-0.5 rounded-lg border" style="background: var(--bg-card); border-color: var(--border);">
+              <button type="button" class="route-strategy-btn py-1 rounded-md text-xs font-medium transition" data-route-strategy="mustBuyFirst">必买优先</button>
+              <button type="button" class="route-strategy-btn py-1 rounded-md text-xs font-medium transition" data-route-strategy="shortest">顺路最短</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Secondary Row: Toggles + Summary -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" style="color: var(--text-sub);">
+              <input id="route-todo-only" type="checkbox" class="rounded" checked />
+              <span>仅规划待买摊位</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" style="color: var(--text-sub);">
+              <input id="route-show-overlay" type="checkbox" class="rounded" checked />
+              <span>总览图显示路线箭头</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-route-reset-order" type="button" class="hidden px-2.5 py-1 rounded-lg border text-[11px] font-medium hover:opacity-85 transition" style="background: var(--bg-card); border-color: var(--border); color: var(--text-sub);">
+              恢复智能排序
+            </button>
+            <button id="btn-route-copy-text" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white hover:opacity-90 transition" style="background: var(--accent-teal);">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>复制文字路线</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Banner -->
+      <div id="route-summary-bar" class="shrink-0 px-4 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs" style="background: var(--accent-warm-soft); border-color: var(--border); color: var(--text-main);">
+        <!-- Rendered via JS -->
+      </div>
+
+      <!-- Scrollable Route Steps -->
+      <div id="route-steps-container" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3" style="background: var(--bg-page);">
+        <!-- Rendered via JS -->
+      </div>
+    </div>
+  </div>
+
   <!-- ================= TOAST ================= -->
   <div id="toast-box" class="no-print fixed top-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2"></div>
 
@@ -1595,6 +1782,10 @@
         renderList(filtered);
         renderMap(filtered);
         renderHallPopover(filtered);
+        const routeModalEl = document.getElementById('modal-route');
+        if (routeModalEl && !routeModalEl.classList.contains('hidden')) {
+          renderRouteModal();
+        }
         if (window.lucide) window.lucide.createIcons();
       }
 
@@ -1936,74 +2127,21 @@
                 zRect.setAttribute('stroke-width', '1');
               }
 
-              if (!pinLayer) return;
-              if (!zData || zData.total === 0) {
-                pinLayer.innerHTML = '';
-                return;
-              }
-
-              // Compute exact pin anchor inside this zone block
-              const focusedEntry = isFocusedZone ? zData.items.find((e) => e.item.id === state.selectedItemId) : null;
-              const primaryEntry = focusedEntry || zData.items.find((e) => e.item.status === '待买') || zData.items[0];
-              const px = zx + zw * (primaryEntry ? primaryEntry.frac : 0.5);
-              const py = zy + zh * 0.5;
-
-              if (isFocusedZone && selectedItem) {
-                // Focused item: rose-red exact booth pin right on the matched letter position
-                const shortBooth = escapeHtml(String(selectedItem.booth || '').slice(0, 7));
-                const pw = Math.max(30, shortBooth.length * 7.2 + 12);
-                pinLayer.innerHTML = `
-                  <g transform="translate(${px.toFixed(1)}, ${py.toFixed(1)}) rotate(${crot})">
-                    <rect x="${(-pw/2).toFixed(1)}" y="-11" width="${pw.toFixed(1)}" height="22" rx="11" fill="#ed425f" stroke="#ffffff" stroke-width="2" />
-                    <text x="0" y="3.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff">${shortBooth}</text>
-                  </g>
-                `;
-              } else if (zData.total === 1) {
-                // Single booth in this zone: show the exact booth number pill right at its letter position!
-                const it = primaryEntry.item;
-                const pillBg = it.status === '待买' ? '#007862' : '#64748b';
-                const shortBooth = escapeHtml(String(it.booth || '').slice(0, 7));
-                const pw = Math.max(28, shortBooth.length * 6.8 + 10);
-                pinLayer.innerHTML = `
-                  <g transform="translate(${px.toFixed(1)}, ${py.toFixed(1)}) rotate(${crot})">
-                    <rect x="${(-pw/2).toFixed(1)}" y="-10" width="${pw.toFixed(1)}" height="20" rx="10" fill="${pillBg}" stroke="#ffffff" stroke-width="1.6" />
-                    <text x="0" y="3.5" text-anchor="middle" font-size="9.8" font-weight="800" fill="#ffffff">${shortBooth}</text>
-                    ${zData.mustBuy > 0 ? `<circle cx="${(pw/2 - 1).toFixed(1)}" cy="-8" r="4.2" fill="#ed425f" stroke="#ffffff" stroke-width="1.3" />` : ''}
-                  </g>
-                `;
-              } else {
-                // Multiple booths in this zone: show upright count circle centered on this zone
-                const cx = zx + zw * 0.5;
-                const cy = zy + zh * 0.5;
-                const badgeBg = zData.todo > 0 ? '#007862' : '#64748b';
-                const label = zData.todo > 0 ? `${zData.todo}` : '✓';
-                pinLayer.innerHTML = `
-                  <g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${crot})">
-                    <circle cx="0" cy="0" r="11.5" fill="${badgeBg}" stroke="#ffffff" stroke-width="1.8" />
-                    <text x="0" y="3.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff">${label}</text>
-                    ${zData.mustBuy > 0 ? `<circle cx="9" cy="-8" r="4.3" fill="#ed425f" stroke="#ffffff" stroke-width="1.3" />` : ''}
-                  </g>
-                `;
+              if (pinLayer) {
+                // Keep overview clover map 100% clean (no numbers covering zone text);
+                // only show a tiny corner must-buy dot if needed without touching any label.
+                if (zData && zData.mustBuy > 0) {
+                  pinLayer.innerHTML = `<circle cx="${(zx + zw - 5).toFixed(1)}" cy="${(zy + 5).toFixed(1)}" r="3.2" fill="#ed425f" />`;
+                } else {
+                  pinLayer.innerHTML = '';
+                }
               }
             });
           }
 
-          // Hall-level badge: only show for non-zoned halls (CPB/CPA/北厅/柒) OR if a zoned hall has unmapped booths
+          // Hall-level badge cleared on overview map (no numbers covering map labels)
           if (badgeSlot) {
-            const showHallBadge = !isZoned ? info.total > 0 : info.unmapped.length > 0;
-            if (showHallBadge) {
-              const countTodo = !isZoned ? info.todo : info.unmapped.filter((i) => i.status === '待买').length;
-              const countMust = !isZoned ? info.mustBuy : info.unmapped.filter((i) => (i.priority === '必买' || i.limited) && i.status === '待买').length;
-              const badgeColor = countTodo > 0 ? '#007862' : '#64748b';
-              const label = countTodo > 0 ? `${countTodo}` : `✓`;
-              badgeSlot.innerHTML = `
-                <circle cx="0" cy="0" r="12" fill="${badgeColor}" stroke="#ffffff" stroke-width="1.6" />
-                <text x="0" y="4" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff">${label}</text>
-                ${countMust > 0 ? `<circle cx="9" cy="-8" r="4.5" fill="#ed425f" stroke="#ffffff" stroke-width="1.4" />` : ''}
-              `;
-            } else {
-              badgeSlot.innerHTML = '';
-            }
+            badgeSlot.innerHTML = '';
           }
         });
 
@@ -2015,6 +2153,7 @@
         } else {
           clearBtn.classList.add('hidden');
         }
+        renderOverviewRouteOverlay();
       }
 
       function renderHallPopover(filtered) {
@@ -3057,6 +3196,1115 @@
         }
       }
 
+
+      // ================= DETAILED INTERIOR MAPS FOR ALL 7 HALLS (OFFICIAL CP33 FLOORPLANS) =================
+      const detailMapState = {
+        openHall: null,
+        focusedItemId: null,
+        showRoute: false,
+        transform: { x: 0, y: 0, scale: 1 }
+      };
+
+      const ROUTE_STORAGE_KEY = 'cp33_route_prefs_v1';
+      const routeState = {
+        owner: '全部',
+        day: '全部',
+        entrance: 'metro2',
+        strategy: 'mustBuyFirst',
+        todoOnly: true,
+        showOnMap: false,
+        customOrder: null
+      };
+
+      try {
+        const savedRoute = JSON.parse(localStorage.getItem(ROUTE_STORAGE_KEY) || 'null');
+        if (savedRoute && typeof savedRoute === 'object') {
+          if (['全部', '困困', '井井'].includes(savedRoute.owner)) routeState.owner = savedRoute.owner;
+          if (['全部', 'day1', 'day2'].includes(savedRoute.day)) routeState.day = savedRoute.day;
+          if (['metro2', 'hongqiao', 'north'].includes(savedRoute.entrance)) routeState.entrance = savedRoute.entrance;
+          if (['mustBuyFirst', 'shortest'].includes(savedRoute.strategy)) routeState.strategy = savedRoute.strategy;
+          if (typeof savedRoute.todoOnly === 'boolean') routeState.todoOnly = savedRoute.todoOnly;
+          if (typeof savedRoute.showOnMap === 'boolean') routeState.showOnMap = savedRoute.showOnMap;
+          if (Array.isArray(savedRoute.customOrder)) routeState.customOrder = savedRoute.customOrder;
+        }
+      } catch (e) {}
+
+      function saveRoutePrefs() {
+        try {
+          localStorage.setItem(ROUTE_STORAGE_KEY, JSON.stringify(routeState));
+        } catch (e) {}
+      }
+
+      const ROUTE_ENTRANCES = {
+        metro2: { label: '2号线国家会展中心站', shortLabel: '2号线进', x: 220, y: 383, nearHalls: ['肆 4.1H', 'CPB 5.1H'] },
+        hongqiao: { label: '虹桥枢纽 / 东侧', shortLabel: '东侧进', x: 866, y: 426, nearHalls: ['壹 1.1H', '捌 8.1H'] },
+        north: { label: '北广场 / 北厅 NH', shortLabel: '北厅进', x: 500, y: 174, nearHalls: ['贰 2.1H', '叁 3H'] }
+      };
+
+      const ROUTE_HALL_HUBS = {
+        '肆 4.1H': { x: 365, y: 391, ringIdx: 0, wing: 'NW' },
+        '叁 3H':   { x: 446, y: 310, ringIdx: 1, wing: 'NW' },
+        '贰 2.1H': { x: 554, y: 310, ringIdx: 2, wing: 'NE' },
+        '壹 1.1H': { x: 635, y: 391, ringIdx: 3, wing: 'NE' },
+        '捌 8.1H': { x: 635, y: 499, ringIdx: 4, wing: 'SE' },
+        'CPA 6.1H':{ x: 446, y: 580, ringIdx: 5, wing: 'SW' },
+        'CPB 5.1H':{ x: 365, y: 499, ringIdx: 6, wing: 'SW' },
+        '北厅 NH': { x: 500, y: 174, ringIdx: 1.5, wing: 'N' }
+      };
+
+      function getHallTransitionInfo(fromHall, toHall) {
+        const a = ROUTE_HALL_HUBS[fromHall];
+        const b = ROUTE_HALL_HUBS[toHall];
+        if (!a || !b) return { minutes: 4, desc: '步行前往下一馆' };
+        if (a.wing === b.wing) return { minutes: 2, desc: '同翼馆间通道直达 · 约 2 分钟' };
+        const diff = Math.abs(a.ringIdx - b.ringIdx);
+        const step = Math.min(diff, 7 - diff);
+        if (step <= 1.1) return { minutes: 3, desc: '经相邻馆间连廊直达 · 约 3 分钟' };
+        if (step <= 2.1) return { minutes: 5, desc: '经中央广场步行 · 约 5 分钟' };
+        return { minutes: 6, desc: '横穿中央广场步行 · 约 6 分钟' };
+      }
+
+      function getEntranceWalkInfo(entranceKey, hallName) {
+        const ent = ROUTE_ENTRANCES[entranceKey] || ROUTE_ENTRANCES.metro2;
+        if (ent.nearHalls.includes(hallName)) return { minutes: 3, desc: `从${ent.shortLabel}直达 · 约 3 分钟` };
+        const hub = ROUTE_HALL_HUBS[hallName];
+        if (!hub) return { minutes: 5, desc: `从${ent.shortLabel}步行 · 约 5 分钟` };
+        const d = Math.hypot(hub.x - ent.x, hub.y - ent.y);
+        const mins = Math.max(3, Math.min(8, Math.round(d / 80)));
+        return { minutes: mins, desc: `从${ent.shortLabel}步行 · 约 ${mins} 分钟` };
+      }
+
+      function orderHallBooths(hallName, hallItems, strategy) {
+        if (!hallItems || hallItems.length <= 1) return (hallItems || []).slice();
+        const withPos = hallItems.map((item) => {
+          const pos = HALL_DETAIL_SPECS[hallName] ? resolveHallDetailCoord(hallName, item.booth) : { x: 600, y: 330 };
+          const isMust = (item.priority === '必买' || item.limited) && item.status === '待买';
+          const openMin = (() => {
+            const m = String(item.openTime || '').match(/(\d{1,2}):(\d{2})/);
+            return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : 9999;
+          })();
+          return { item, x: pos.x, y: pos.y, isMust, openMin };
+        });
+
+        const runSweep = (pool, startX, startY) => {
+          const remaining = pool.slice();
+          const ordered = [];
+          let cx = startX, cy = startY;
+          while (remaining.length) {
+            let bestIdx = 0;
+            let bestScore = Infinity;
+            for (let i = 0; i < remaining.length; i++) {
+              const p = remaining[i];
+              const dist = Math.hypot((p.x - cx) * 1.18, p.y - cy);
+              const timeBias = strategy === 'mustBuyFirst' && p.openMin < 9999 ? (p.openMin - 540) * 0.4 : 0;
+              const score = dist + Math.max(0, timeBias);
+              if (score < bestScore) {
+                bestScore = score;
+                bestIdx = i;
+              }
+            }
+            const next = remaining.splice(bestIdx, 1)[0];
+            ordered.push(next);
+            cx = next.x;
+            cy = next.y;
+          }
+          return ordered;
+        };
+
+        if (strategy === 'mustBuyFirst') {
+          const hot = withPos.filter((p) => p.isMust);
+          const normal = withPos.filter((p) => !p.isMust);
+          const hotOrdered = runSweep(hot, 540, 560);
+          const last = hotOrdered.length ? hotOrdered[hotOrdered.length - 1] : { x: 540, y: 560 };
+          const normalOrdered = runSweep(normal, last.x, last.y);
+          return hotOrdered.concat(normalOrdered).map((p) => p.item);
+        }
+        return runSweep(withPos, 540, 560).map((p) => p.item);
+      }
+
+      function computeRoutePlan() {
+        const scoped = state.items.filter((item) => {
+          if (routeState.todoOnly && item.status !== '待买') return false;
+          if (routeState.owner !== '全部' && item.owner !== routeState.owner && item.owner !== '都吃') return false;
+          if (routeState.day !== '全部') {
+            const d = item.day || '双日';
+            if (d !== routeState.day && d !== '双日') return false;
+          }
+          return true;
+        });
+
+        const byHall = {};
+        scoped.forEach((item) => {
+          const h = item.hall || '其他';
+          if (!byHall[h]) byHall[h] = [];
+          byHall[h].push(item);
+        });
+
+        const activeHalls = Object.keys(byHall).filter((h) => byHall[h].length > 0);
+        if (activeHalls.length === 0) {
+          return { steps: [], totalItems: 0, totalMustBuy: 0, totalCost: 0, totalWalkMins: 0, entrance: ROUTE_ENTRANCES[routeState.entrance] };
+        }
+
+        const ent = ROUTE_ENTRANCES[routeState.entrance] || ROUTE_ENTRANCES.metro2;
+
+        const smartOrder = (() => {
+          const pool = activeHalls.slice();
+          const hallMeta = {};
+          pool.forEach((h) => {
+            const list = byHall[h];
+            const mustCount = list.filter((i) => (i.priority === '必买' || i.limited) && i.status === '待买').length;
+            const hub = ROUTE_HALL_HUBS[h] || { x: 500, y: 445 };
+            hallMeta[h] = { mustCount, hub };
+          });
+
+          const ordered = [];
+          let cx = ent.x, cy = ent.y;
+          while (pool.length) {
+            let bestIdx = 0;
+            let bestScore = Infinity;
+            for (let i = 0; i < pool.length; i++) {
+              const h = pool[i];
+              const m = hallMeta[h];
+              const dist = Math.hypot(m.hub.x - cx, m.hub.y - cy);
+              let score = dist;
+              if (routeState.strategy === 'mustBuyFirst') {
+                score = (m.mustCount > 0 ? 0 : 10000) - m.mustCount * 120 + dist;
+              }
+              if (score < bestScore) {
+                bestScore = score;
+                bestIdx = i;
+              }
+            }
+            const pick = pool.splice(bestIdx, 1)[0];
+            ordered.push(pick);
+            cx = hallMeta[pick].hub.x;
+            cy = hallMeta[pick].hub.y;
+          }
+          return ordered;
+        })();
+
+        let finalHallOrder = smartOrder;
+        if (Array.isArray(routeState.customOrder) && routeState.customOrder.length) {
+          const kept = routeState.customOrder.filter((h) => activeHalls.includes(h));
+          const extra = smartOrder.filter((h) => !kept.includes(h));
+          finalHallOrder = kept.concat(extra);
+        }
+
+        let totalCost = 0;
+        let totalMustBuy = 0;
+        let totalWalkMins = 0;
+
+        const steps = finalHallOrder.map((hallName, idx) => {
+          const orderedItems = orderHallBooths(hallName, byHall[hallName], routeState.strategy);
+          const cost = orderedItems.reduce((s, it) => s + (Number(it.price) || 0) * Math.max(1, Number(it.qty) || 1), 0);
+          const mustBuy = orderedItems.filter((i) => (i.priority === '必买' || i.limited) && i.status === '待买').length;
+          const todoCount = orderedItems.filter((i) => i.status === '待买').length;
+          const walk = idx === 0
+            ? getEntranceWalkInfo(routeState.entrance, hallName)
+            : getHallTransitionInfo(finalHallOrder[idx - 1], hallName);
+          totalCost += cost;
+          totalMustBuy += mustBuy;
+          totalWalkMins += walk.minutes;
+          return {
+            stepNo: idx + 1,
+            hall: hallName,
+            items: orderedItems,
+            cost,
+            mustBuy,
+            todoCount,
+            walk
+          };
+        });
+
+        return {
+          steps,
+          totalItems: scoped.length,
+          totalMustBuy,
+          totalCost,
+          totalWalkMins,
+          entrance: ent
+        };
+      }
+
+      function renderOverviewRouteOverlay() {
+        const layer = document.getElementById('map-route-layer');
+        const toggleBtn = document.getElementById('btn-map-route-toggle');
+        const toggleLabel = document.getElementById('map-route-toggle-label');
+        if (!layer) return;
+
+        if (!routeState.showOnMap) {
+          layer.innerHTML = '';
+          if (toggleBtn && toggleLabel) {
+            toggleBtn.style.background = 'rgba(255,255,255,0.94)';
+            toggleBtn.style.color = 'var(--accent-warm)';
+            toggleBtn.style.borderColor = 'var(--accent-warm)';
+            toggleLabel.textContent = '路线规划';
+          }
+          return;
+        }
+
+        const plan = computeRoutePlan();
+        if (toggleBtn && toggleLabel) {
+          toggleBtn.style.background = '#e11d48';
+          toggleBtn.style.color = '#ffffff';
+          toggleBtn.style.borderColor = '#e11d48';
+          toggleLabel.textContent = plan.steps.length ? `路线中 (${plan.steps.length}馆)` : '路线已开';
+        }
+
+        const routedSteps = plan.steps.filter((s) => ROUTE_HALL_HUBS[s.hall]);
+        if (routedSteps.length === 0) {
+          layer.innerHTML = '';
+          return;
+        }
+
+        const ent = plan.entrance;
+        const pts = [{ x: ent.x, y: ent.y, isStart: true, label: '起' }].concat(
+          routedSteps.map((s) => ({
+            x: ROUTE_HALL_HUBS[s.hall].x,
+            y: ROUTE_HALL_HUBS[s.hall].y,
+            stepNo: s.stepNo,
+            hall: s.hall,
+            mustBuy: s.mustBuy
+          }))
+        );
+
+        let pathsHtml = '';
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          const cx = mx - (dy / len) * Math.min(26, len * 0.14);
+          const cy = my + (dx / len) * Math.min(26, len * 0.14);
+          pathsHtml += `
+            <path d="M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}"
+              fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-opacity="0.88" />
+            <path class="route-animated-path" d="M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}"
+              fill="none" stroke="#e11d48" stroke-width="3.2" stroke-dasharray="9 5" stroke-linecap="round" marker-end="url(#routeArrowHead)" />
+          `;
+        }
+
+        const nodesHtml = pts.map((p) => {
+          if (p.isStart) {
+            return `
+              <g transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">
+                <circle cx="0" cy="0" r="13" fill="#0f766e" stroke="#ffffff" stroke-width="2.5" filter="url(#cardShadow)" />
+                <text x="0" y="4.2" text-anchor="middle" font-size="11" font-weight="900" fill="#ffffff">起</text>
+              </g>
+            `;
+          }
+          return `
+            <g transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">
+              <circle cx="0" cy="0" r="14.5" fill="${p.mustBuy > 0 ? '#e11d48' : '#0f766e'}" stroke="#ffffff" stroke-width="2.8" filter="url(#cardShadow)" />
+              <text x="0" y="4.8" text-anchor="middle" font-size="13" font-weight="900" fill="#ffffff">${p.stepNo}</text>
+            </g>
+          `;
+        }).join('');
+
+        layer.innerHTML = pathsHtml + nodesHtml;
+      }
+
+      function renderRouteModal() {
+        const modal = document.getElementById('modal-route');
+        if (!modal || modal.classList.contains('hidden')) return;
+
+        document.querySelectorAll('.route-owner-btn').forEach((btn) => {
+          const active = btn.dataset.routeOwner === routeState.owner;
+          btn.style.background = active ? 'var(--accent-warm)' : 'transparent';
+          btn.style.color = active ? '#ffffff' : 'var(--text-sub)';
+        });
+        document.querySelectorAll('.route-day-btn').forEach((btn) => {
+          const active = btn.dataset.routeDay === routeState.day;
+          btn.style.background = active ? 'var(--accent-teal)' : 'transparent';
+          btn.style.color = active ? '#ffffff' : 'var(--text-sub)';
+        });
+        document.querySelectorAll('.route-strategy-btn').forEach((btn) => {
+          const active = btn.dataset.routeStrategy === routeState.strategy;
+          btn.style.background = active ? 'var(--accent-rose)' : 'transparent';
+          btn.style.color = active ? '#ffffff' : 'var(--text-sub)';
+        });
+
+        document.getElementById('route-entrance-select').value = routeState.entrance;
+        document.getElementById('route-todo-only').checked = routeState.todoOnly;
+        document.getElementById('route-show-overlay').checked = routeState.showOnMap;
+        document.getElementById('btn-route-reset-order').classList.toggle('hidden', !routeState.customOrder);
+
+        const plan = computeRoutePlan();
+        const summaryEl = document.getElementById('route-summary-bar');
+        const ownerLabel = routeState.owner === '全部' ? '全员合并' : `${routeState.owner}（含都吃）`;
+        const dayLabel = routeState.day === '全部' ? '全部日期' : routeState.day.toUpperCase();
+        summaryEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="font-bold">共 <strong>${plan.steps.length}</strong> 个场馆 · <strong>${plan.totalItems}</strong> 个摊位</span>
+            <span>必买/限量 <strong style="color: var(--accent-rose);">${plan.totalMustBuy}</strong></span>
+            <span>预计预算 <strong>${formatYen(plan.totalCost)}</strong></span>
+            <span>跨馆步行约 <strong>${plan.totalWalkMins} 分钟</strong></span>
+          </div>
+          <span class="text-[11px] font-medium" style="color: var(--accent-warm);">${ownerLabel} · ${dayLabel}</span>
+        `;
+
+        const container = document.getElementById('route-steps-container');
+        if (plan.steps.length === 0) {
+          container.innerHTML = `
+            <div class="py-12 text-center rounded-xl border border-dashed" style="background: var(--bg-card); border-color: var(--border); color: var(--text-muted);">
+              <div class="text-sm font-semibold mb-1">当前条件下暂无待逛摊位</div>
+              <div class="text-xs">可以切换逛展人员/日期，或取消勾选「仅规划待买摊位」查看完整路线</div>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = plan.steps.map((step, idx) => {
+          const canDetail = Boolean(HALL_DETAIL_SPECS[step.hall]);
+          const shortHall = HALL_SHORT[step.hall] || step.hall;
+          const itemsHtml = step.items.map((item, bIdx) => {
+            const isBought = item.status === '已买';
+            const isHot = item.priority === '必买' || item.limited;
+            const totalItemPrice = (Number(item.price) || 0) * Math.max(1, Number(item.qty) || 1);
+            return `
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${isBought ? 'opacity-55' : ''}" style="background: var(--bg-page); border-color: var(--border);">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 text-white" style="background: ${isBought ? '#94a3b8' : (isHot ? '#e11d48' : '#007862')};">${bIdx + 1}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[11px] font-bold shrink-0" style="background: var(--accent-teal-soft); color: var(--accent-teal);">${escapeHtml(item.booth)}</span>
+                  <span class="font-medium truncate ${isBought ? 'line-through' : ''}">${escapeHtml(item.name)}</span>
+                  ${isHot && !isBought ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0" style="background: #ffe4e6; color: #e11d48;">${item.priority === '必买' ? '必买' : '限量'}</span>` : ''}
+                  ${item.openTime ? `<span class="hidden sm:inline text-[10px] shrink-0" style="color: var(--text-muted);">${escapeHtml(item.openTime)}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-[11px] font-semibold hidden sm:inline" style="color: var(--text-sub);">${formatYen(totalItemPrice)}</span>
+                  ${canDetail ? `<button type="button" class="route-locate-item px-2 py-0.5 rounded border text-[11px] hover:opacity-80" data-hall="${escapeHtml(step.hall)}" data-id="${escapeHtml(item.id)}" style="background: var(--bg-card); border-color: var(--border); color: var(--accent-teal);">定位</button>` : ''}
+                  <button type="button" class="route-toggle-item px-2 py-0.5 rounded border text-[11px] font-medium hover:opacity-80" data-id="${escapeHtml(item.id)}" style="background: ${isBought ? 'var(--accent-teal-soft)' : 'var(--bg-card)'}; border-color: ${isBought ? 'var(--accent-teal)' : 'var(--border)'}; color: ${isBought ? 'var(--accent-teal)' : 'var(--text-main)'};">${isBought ? '已买' : '打卡'}</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="rounded-xl border shadow-sm overflow-hidden" style="background: var(--bg-card); border-color: var(--border);">
+              <div class="px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2" style="border-color: var(--border); background: rgba(0,120,98,0.03);">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black text-white shrink-0" style="background: ${step.mustBuy > 0 ? '#e11d48' : 'var(--accent-teal)'};">${step.stepNo}</span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-sm font-bold">${escapeHtml(step.hall)}</span>
+                      <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" style="background: var(--bg-page); color: var(--text-sub);">${step.items.length} 摊 · ${formatYen(step.cost)}</span>
+                      ${step.mustBuy > 0 ? `<span class="text-[11px] px-1.5 py-0.5 rounded-full font-semibold" style="background: #ffe4e6; color: #e11d48;">含 ${step.mustBuy} 必买/限量</span>` : ''}
+                    </div>
+                    <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">🚶 ${escapeHtml(step.walk.desc)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" class="route-move-hall w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold hover:opacity-80 disabled:opacity-30" data-hall="${escapeHtml(step.hall)}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} style="background: var(--bg-page); border-color: var(--border);" title="上移场馆顺序">↑</button>
+                  <button type="button" class="route-move-hall w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold hover:opacity-80 disabled:opacity-30" data-hall="${escapeHtml(step.hall)}" data-dir="1" ${idx === plan.steps.length - 1 ? 'disabled' : ''} style="background: var(--bg-page); border-color: var(--border);" title="下移场馆顺序">↓</button>
+                  ${canDetail ? `<button type="button" class="route-open-hall-detail ml-1 inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11px] font-semibold text-white hover:opacity-90 transition" data-hall="${escapeHtml(step.hall)}" style="background: var(--accent-teal);">看${escapeHtml(shortHall)}馆动线</button>` : ''}
+                </div>
+              </div>
+              <div class="p-2.5 space-y-1.5">
+                ${itemsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function copyRoutePlanText() {
+        const plan = computeRoutePlan();
+        if (plan.steps.length === 0) {
+          showToast('当前没有可复制的路线摊位', 'error');
+          return;
+        }
+        const ownerTxt = routeState.owner === '全部' ? '困困 & 井井' : routeState.owner;
+        const dayTxt = routeState.day === '全部' ? '全展期' : routeState.day.toUpperCase();
+        const stratTxt = routeState.strategy === 'mustBuyFirst' ? '必买优先' : '顺路最短';
+        const lines = [
+          `【CP33 逛展路线 · ${ownerTxt} · ${dayTxt} · ${stratTxt}】`,
+          `起点：${plan.entrance.label} | 共 ${plan.steps.length} 馆 ${plan.totalItems} 摊 | 预算 ${formatYen(plan.totalCost)} | 跨馆约 ${plan.totalWalkMins} 分钟`,
+          ''
+        ];
+        plan.steps.forEach((step) => {
+          lines.push(`第${step.stepNo}站：${step.hall}（${step.items.length}摊 · ${formatYen(step.cost)}，${step.walk.desc}）`);
+          step.items.forEach((it, i) => {
+            const tags = [];
+            if (it.priority === '必买') tags.push('必买');
+            if (it.limited) tags.push('限量');
+            if (it.owner && it.owner !== '都吃') tags.push(it.owner);
+            const tagStr = tags.length ? ` [${tags.join('/')}]` : '';
+            const priceVal = (Number(it.price) || 0) * Math.max(1, Number(it.qty) || 1);
+            lines.push(`  ${i + 1}. ${it.booth} ${it.name}${tagStr} · ${formatYen(priceVal)}`);
+          });
+          lines.push('');
+        });
+        const text = lines.join('\n').trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('文字路线已复制，可直接发微信/QQ')).catch(() => fallbackCopyText(text));
+        } else {
+          fallbackCopyText(text);
+        }
+      }
+
+      function fallbackCopyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('文字路线已复制，可直接发微信/QQ');
+        } catch (e) {
+          showToast('复制失败，请手动截图保存', 'error');
+        }
+        document.body.removeChild(ta);
+      }
+
+      const DETAIL_SUPPORTED_HALLS = ['壹 1.1H', '贰 2.1H', '叁 3H', '肆 4.1H', 'CPB 5.1H', 'CPA 6.1H', '捌 8.1H'];
+
+      function makeColRow(letters, startX, stepX, w, topY, midY1, midY2, botY, maxNum, side) {
+        const out = {};
+        const halfNum = Math.round(maxNum / 2);
+        letters.forEach((lt, i) => {
+          out[lt] = { x: startX + i * stepX, w, topY, midY1, midY2, botY, maxNum, halfNum, side };
+        });
+        return out;
+      }
+
+      const HALL_DETAIL_SPECS = {
+        '壹 1.1H': {
+          code: '1.1', shortName: '1.1 壹馆', title: '同人壹馆 (1.1H) · 馆内精准分布图',
+          bevel: 'top-right', topDir: '前往 8.1 同人馆', botDir: '前往 2.1 同人馆', rightDir: '2-6&8馆',
+          prefixRe: /^(?:壹|1\.1H?|1\.1)[\s\-]*/i,
+          cols: {
+            ...makeColRow(['I','H','G','F','E'], 162, 44, 34, 124, 218, 234, 328, 72, 'upper'),
+            ...makeColRow(['D','C','B','A'], 518, 44, 34, 124, 218, 234, 328, 72, 'upper'),
+            ...makeColRow(['S','R','Q','P','O','N'], 118, 44, 34, 376, 448, 464, 540, 52, 'lower'),
+            ...makeColRow(['M','L','K','J'], 518, 44, 34, 376, 448, 464, 540, 52, 'lower')
+          },
+          landmarks: [
+            { x: 86, y: 124, w: 66, h: 204, label: '罗德岛专区', fill: '#dbeeff', stroke: '#93c5fd', color: '#1e40af', vertical: true },
+            { x: 384, y: 124, w: 122, h: 204, label: 'P1-5 / 阿特拉斯', sub: '中庭活动区', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8' },
+            { x: 384, y: 376, w: 122, h: 164, label: '帝江号 / 四叶草', sub: '中庭通道', fill: '#eef2f6', stroke: '#cbd5e1', color: '#475569' }
+          ],
+          hasCreativeRight: true
+        },
+        '贰 2.1H': {
+          code: '2.1', shortName: '2.1 贰馆', title: '同人贰馆 (2.1H) · 馆内精准分布图',
+          bevel: 'bottom-right', topDir: '前往 1.1 同人馆', botDir: '前往 3.1 同人馆', rightDir: '1&3-6&8馆',
+          prefixRe: /^(?:贰|2\.1H?|2\.1)[\s\-]*/i,
+          cols: {
+            ...makeColRow(['P','O','N','M','L','K'], 100, 42, 33, 122, 218, 234, 328, 70, 'upper'),
+            ...makeColRow(['J','I','H','G','F','E','D','C'], 414, 42, 33, 122, 218, 234, 328, 70, 'upper'),
+            ...makeColRow(['B','A'], 816, 46, 36, 122, 218, 234, 328, 64, 'upper'),
+            ...makeColRow(['己','戊','丁','丙','乙','甲'], 100, 42, 33, 376, 450, 466, 540, 64, 'lower'),
+            ...makeColRow(['Z','Y','X','W','V','U','T','S'], 414, 42, 33, 376, 450, 466, 540, 64, 'lower'),
+            ...makeColRow(['R','Q'], 816, 46, 36, 376, 450, 466, 540, 56, 'lower')
+          },
+          landmarks: [
+            { x: 356, y: 122, w: 50, h: 206, label: '天然卷都不是坏人', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 754, y: 122, w: 52, h: 206, label: '三生田间路', fill: '#eef2f6', stroke: '#cbd5e1', color: '#475569', vertical: true },
+            { x: 356, y: 376, w: 50, h: 164, label: '靛色彼岸花', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 754, y: 376, w: 52, h: 164, label: '酒馆街', fill: '#fef3c7', stroke: '#fcd34d', color: '#92400e', vertical: true },
+            { x: 924, y: 122, w: 120, h: 390, label: '东侧主通道', sub: '往中央广场', fill: '#f1f5f9', stroke: '#cbd5e1', color: '#64748b' }
+          ]
+        },
+        '叁 3H': {
+          code: '3.1', shortName: '3.1 叁馆', title: '同人叁馆 (3.1H) · 馆内精准分布图',
+          bevel: 'top-right', topDir: '前往 2.1 同人馆', botDir: '前往 4.1 同人馆', rightDir: '1-2&4-6&8馆',
+          prefixRe: /^(?:叁|3\.1H?|3H|3\.1)[\s\-]*/i,
+          cols: {
+            ...makeColRow(['P','O','N','M','L'], 146, 42, 33, 122, 218, 234, 328, 70, 'upper'),
+            ...makeColRow(['K','J','I','H','G','F','E','D'], 422, 42, 33, 122, 218, 234, 328, 70, 'upper'),
+            ...makeColRow(['C','B','A'], 818, 44, 34, 122, 218, 234, 328, 66, 'upper'),
+            ...makeColRow(['己','戊','丁','丙','乙'], 146, 42, 33, 376, 450, 466, 540, 64, 'lower'),
+            ...makeColRow(['甲','Z','Y','X','W','V','U','T'], 422, 42, 33, 376, 450, 466, 540, 64, 'lower'),
+            ...makeColRow(['S','R','Q'], 818, 44, 34, 376, 450, 466, 540, 60, 'lower')
+          },
+          landmarks: [
+            { x: 86, y: 122, w: 50, h: 206, label: '八仙专区', fill: '#dbeeff', stroke: '#93c5fd', color: '#1e40af', vertical: true },
+            { x: 360, y: 122, w: 54, h: 206, label: '诡秘/全知', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 760, y: 122, w: 50, h: 206, label: '三国/龙珠', fill: '#fef3c7', stroke: '#fcd34d', color: '#92400e', vertical: true },
+            { x: 360, y: 376, w: 54, h: 164, label: '蝴蝶蓝世界', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 760, y: 376, w: 50, h: 164, label: '柯南/国漫', fill: '#eef2f6', stroke: '#cbd5e1', color: '#475569', vertical: true }
+          ]
+        },
+        '肆 4.1H': {
+          code: '4.1', shortName: '4.1 肆馆', title: '同人肆馆 (4.1H) · 馆内精准分布图',
+          bevel: 'bottom-right', topDir: '前往 3.1 同人馆', botDir: '前往 5.1 企业馆', rightDir: '1-3&5-6&8馆',
+          prefixRe: /^(?:肆|4\.1H?|4\.1)[\s\-]*/i,
+          cols: {
+            ...makeColRow(['P','O','N','M'], 146, 42, 33, 122, 218, 234, 328, 70, 'upper'),
+            ...makeColRow(['L','K','J','I','H','G','F','E','D','C'], 378, 41, 32, 122, 218, 234, 328, 70, 'upper'),
+            ...makeColRow(['B','A'], 854, 46, 36, 122, 218, 234, 328, 60, 'upper'),
+            ...makeColRow(['己','戊','丁','丙'], 146, 42, 33, 376, 450, 466, 540, 72, 'lower'),
+            ...makeColRow(['乙','甲','Z','Y','X','W','V','U','T','S'], 378, 41, 32, 376, 450, 466, 540, 72, 'lower'),
+            ...makeColRow(['R','Q'], 854, 46, 36, 376, 450, 466, 540, 56, 'lower')
+          },
+          landmarks: [
+            { x: 86, y: 122, w: 50, h: 206, label: '欧美漫威', fill: '#dbeeff', stroke: '#93c5fd', color: '#1e40af', vertical: true },
+            { x: 86, y: 376, w: 50, h: 164, label: '临空市', fill: '#fce7f3', stroke: '#f9a8d4', color: '#9d174d', vertical: true },
+            { x: 318, y: 122, w: 52, h: 206, label: '哈利波特', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 318, y: 376, w: 52, h: 164, label: '恋与制作人', fill: '#fce7f3', stroke: '#f9a8d4', color: '#9d174d', vertical: true },
+            { x: 794, y: 122, w: 52, h: 206, label: '光与夜之恋', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 794, y: 376, w: 52, h: 164, label: '苏丹/小说', fill: '#eef2f6', stroke: '#cbd5e1', color: '#475569', vertical: true }
+          ]
+        },
+        '捌 8.1H': {
+          code: '8.1', shortName: '8.1 捌馆', title: '同人捌馆 (8.1H) · 馆内精准分布图',
+          bevel: 'bottom-right', topDir: '前往 8.1 北口', botDir: '前往 1.1 同人馆', rightDir: '1-6馆',
+          prefixRe: /^(?:捌|8\.1H?|8\.1)[\s\-]*/i,
+          cols: {
+            ...makeColRow(['S','R','Q','P','O'], 136, 40, 31, 122, 218, 234, 328, 66, 'upper'),
+            ...makeColRow(['N','M','L','K','J','I','H','G','F','E'], 386, 40, 31, 122, 218, 234, 328, 66, 'upper'),
+            ...makeColRow(['壬','辛','庚','己'], 136, 46, 35, 376, 450, 466, 540, 82, 'lower'),
+            ...makeColRow(['戊','丁','丙','乙','甲','Z','Y','X','W','V'], 386, 40, 31, 376, 450, 466, 540, 82, 'lower'),
+            ...makeColRow(['U','T'], 844, 42, 33, 376, 450, 466, 540, 56, 'lower')
+          },
+          horizRows: {
+            D: { x: 844, y: 126, w: 128, h: 38, maxNum: 36 },
+            C: { x: 844, y: 174, w: 128, h: 38, maxNum: 36 },
+            B: { x: 844, y: 222, w: 128, h: 38, maxNum: 36 },
+            A: { x: 844, y: 270, w: 128, h: 38, maxNum: 36 }
+          },
+          landmarks: [
+            { x: 82, y: 122, w: 46, h: 206, label: 'miHoYo', fill: '#dbeeff', stroke: '#93c5fd', color: '#1e40af', vertical: true },
+            { x: 340, y: 122, w: 40, h: 206, label: '终末地', fill: '#e6f0fa', stroke: '#a5c4e2', color: '#1d4ed8', vertical: true },
+            { x: 340, y: 376, w: 40, h: 164, label: '原神', fill: '#fef3c7', stroke: '#fcd34d', color: '#92400e', vertical: true },
+            { x: 790, y: 122, w: 46, h: 206, label: '罗小黑', fill: '#dcfce7', stroke: '#86efac', color: '#166534', vertical: true },
+            { x: 790, y: 376, w: 46, h: 164, label: '第五人格', fill: '#eef2f6', stroke: '#cbd5e1', color: '#475569', vertical: true },
+            { x: 936, y: 386, w: 86, h: 124, label: 'CPG01', sub: '动画放映室', fill: '#e0f2fe', stroke: '#7dd3fc', color: '#0369a1' }
+          ]
+        },
+        'CPB 5.1H': {
+          code: '5.1', shortName: '5.1 CPB', title: '企业伍馆 (5.1H · CPB) · 馆内分布图',
+          bevel: 'top-right', topDir: '前往 4.1 同人馆', botDir: '前往 6.1 企业馆', rightDir: '1-4&6&8馆',
+          prefixRe: /^(?:CPB|CPS|5\.1H?|5\.1)[\s\-]*/i,
+          isCorporate: true,
+          corpBlocks: [
+            { id: 'CPS75', x: 240, y: 246, w: 126, h: 72, label: 'CPS75 bilibili' },
+            { id: 'CPS73', x: 240, y: 342, w: 72, h: 48, label: 'CPS73 星瞳' },
+            { id: 'CPS72', x: 240, y: 406, w: 72, h: 48, label: 'CPS72 罗小黑' },
+            { id: 'CPS71', x: 240, y: 470, w: 72, h: 48, label: 'CPS71' },
+            { id: 'CPS66', x: 392, y: 246, w: 88, h: 72, label: 'CPS66 刺棘玫瑰' },
+            { id: 'CPS68', x: 392, y: 342, w: 88, h: 52, label: 'CPS68 锦鲤拿趣' },
+            { id: 'CPS69', x: 392, y: 410, w: 88, h: 52, label: 'CPS69 良笑' },
+            { id: 'CPS61', x: 500, y: 246, w: 92, h: 72, label: 'CPS61-65' },
+            { id: 'CPS57', x: 610, y: 246, w: 92, h: 72, label: 'CPS57-60' },
+            { id: 'CPS55', x: 718, y: 246, w: 88, h: 72, label: 'CPS55-56' },
+            { id: 'CPS50', x: 718, y: 342, w: 88, h: 66, label: 'CPS50 恋与深空' },
+            { id: 'CPS52', x: 718, y: 424, w: 88, h: 86, label: 'CPS52-53' },
+            { id: 'CPS47', x: 828, y: 124, w: 112, h: 86, label: 'CPS47 国漫33年' },
+            { id: 'CPS49', x: 828, y: 224, w: 112, h: 54, label: 'CPS49 小红书' },
+            { id: 'CPS46', x: 828, y: 292, w: 112, h: 54, label: 'CPS46 一梦江湖' },
+            { id: 'CPS45', x: 828, y: 360, w: 112, h: 62, label: 'CPS45 第五人格' },
+            { id: 'CPS42', x: 828, y: 436, w: 112, h: 74, label: 'CPS39-43' }
+          ],
+          landmarks: [
+            { x: 550, y: 124, w: 136, h: 54, label: '女 / 男更衣室', fill: '#fef3c7', stroke: '#fcd34d', color: '#92400e' },
+            { x: 100, y: 124, w: 116, h: 400, label: 'CPB 西侧展区', sub: '企业特装', fill: '#f1f5f9', stroke: '#cbd5e1', color: '#64748b' }
+          ]
+        },
+        'CPA 6.1H': {
+          code: '6.1', shortName: '6.1 CPA', title: '企业陆馆 (6.1H · CPA) · 馆内分布图',
+          bevel: 'bottom-right', topDir: '前往 5.1 企业馆', botDir: '前往 8.1 同人馆', rightDir: '1-5&8馆',
+          prefixRe: /^(?:CPA|CPS|6\.1H?|6\.1)[\s\-]*/i,
+          isCorporate: true,
+          corpBlocks: [
+            { id: 'CPS33', x: 240, y: 128, w: 146, h: 128, label: 'CPS33 古艺造物场' },
+            { id: 'CPS32', x: 240, y: 280, w: 146, h: 72, label: 'CPS32 最终幻想14' },
+            { id: 'CPS31', x: 240, y: 372, w: 146, h: 88, label: 'CPS31 王者荣耀' },
+            { id: 'CPS34', x: 240, y: 476, w: 146, h: 48, label: 'CPS34 漫画向上' },
+            { id: 'CPS25', x: 416, y: 128, w: 112, h: 128, label: 'CPS24-29' },
+            { id: 'CPS20', x: 544, y: 128, w: 112, h: 128, label: 'CPS18-23' },
+            { id: 'CPS15', x: 672, y: 128, w: 112, h: 128, label: 'CPS11-17' },
+            { id: 'CPS06', x: 806, y: 128, w: 126, h: 110, label: 'CPS04-09 海宝文创' },
+            { id: 'CPS05', x: 806, y: 254, w: 126, h: 66, label: 'CPS05 他予轻声' },
+            { id: 'CPS03', x: 806, y: 334, w: 126, h: 72, label: 'CPS03 明日方舟' },
+            { id: 'CPS01', x: 806, y: 420, w: 126, h: 88, label: 'CPS01-02 潮玩/阅文' }
+          ],
+          landmarks: [
+            { x: 544, y: 454, w: 126, h: 72, label: '寄包处', fill: '#dcfce7', stroke: '#86efac', color: '#166534' },
+            { x: 100, y: 128, w: 116, h: 396, label: 'CPA 西侧展区', sub: '企业特装', fill: '#f1f5f9', stroke: '#cbd5e1', color: '#64748b' }
+          ]
+        }
+      };
+
+      function resolveHallDetailCoord(hallName, boothStr) {
+        const spec = HALL_DETAIL_SPECS[hallName];
+        if (!spec) return { x: 560, y: 340, label: String(boothStr || '?') };
+        const cleaned = String(boothStr || '').trim().replace(spec.prefixRe, '').toUpperCase();
+
+        if (spec.isCorporate) {
+          const m = cleaned.match(/(\d+)/);
+          const num = m ? parseInt(m[1], 10) : 50;
+          const exactBlock = (spec.corpBlocks || []).find((b) => {
+            const bm = b.id.match(/(\d+)/);
+            return bm && parseInt(bm[1], 10) === num;
+          });
+          if (exactBlock) {
+            return { x: exactBlock.x + exactBlock.w / 2, y: exactBlock.y + exactBlock.h / 2, label: cleaned || boothStr };
+          }
+          const clamped = Math.max(1, Math.min(97, num));
+          const t = (clamped - 1) / 96;
+          return { x: 890 - t * 610, y: 180 + ((clamped * 37) % 300), label: cleaned || boothStr };
+        }
+
+        const m = cleaned.match(/([A-Z]|[甲乙丙丁戊己庚辛壬癸游创])\s*0*(\d+)?/);
+        if (!m) return { x: 520, y: 350, label: cleaned || '?' };
+        const key = m[1];
+        const num = m[2] ? parseInt(m[2], 10) : 1;
+
+        if (hallName === '壹 1.1H' && key === '创') {
+          const idx = Math.max(0, Math.min(79, num - 1));
+          const colIdx = Math.floor(idx / 28);
+          const rowIdx = Math.floor((idx % 28) / 7);
+          const subX = (idx % 7) / 6;
+          return { x: 748 + colIdx * 82 + subX * 52, y: 138 + rowIdx * 54, label: cleaned };
+        }
+        if (hallName === '壹 1.1H' && key === '游') {
+          const idx = Math.max(0, Math.min(59, num - 1));
+          const colIdx = Math.floor(idx / 20);
+          const rowIdx = Math.floor((idx % 20) / 5);
+          const subX = (idx % 5) / 4;
+          return { x: 748 + colIdx * 82 + subX * 52, y: 388 + rowIdx * 42, label: cleaned };
+        }
+
+        if (spec.horizRows && spec.horizRows[key]) {
+          const hr = spec.horizRows[key];
+          const clamped = Math.max(1, Math.min(hr.maxNum, num));
+          const t = (clamped - 1) / Math.max(1, hr.maxNum - 1);
+          return { x: hr.x + 12 + t * (hr.w - 24), y: hr.y + hr.h / 2, label: cleaned };
+        }
+
+        const c = spec.cols && spec.cols[key];
+        if (!c) return { x: 520, y: 350, label: cleaned };
+
+        const clamped = Math.max(1, Math.min(c.maxNum, num));
+        let px, py;
+        if (clamped <= c.halfNum) {
+          px = c.x + c.w - 6;
+          const t = (clamped - 1) / Math.max(1, c.halfNum - 1);
+          if (t < 0.48) {
+            py = c.topY + 8 + (t / 0.48) * (c.midY1 - c.topY - 14);
+          } else {
+            py = c.midY2 + 8 + ((t - 0.48) / 0.52) * (c.botY - c.midY2 - 14);
+          }
+        } else {
+          px = c.x + 6;
+          const t = (clamped - c.halfNum - 1) / Math.max(1, c.maxNum - c.halfNum - 1);
+          if (t < 0.52) {
+            py = c.botY - 8 - (t / 0.52) * (c.botY - c.midY2 - 14);
+          } else {
+            py = c.midY1 - 8 - ((t - 0.52) / 0.48) * (c.midY1 - c.topY - 14);
+          }
+        }
+        return { x: px, y: py, label: cleaned };
+      }
+
+      function applyHallDetailTransform() {
+        const layer = document.getElementById('hall-detail-pan-zoom');
+        if (!layer) return;
+        const { x, y, scale } = detailMapState.transform;
+        layer.setAttribute('transform', `translate(${x}, ${y}) scale(${scale})`);
+      }
+
+      function getHallDetailScopeItems(hallName) {
+        const f = state.filters;
+        const q = f.search.trim().toLowerCase();
+        return state.items.filter((item) => {
+          if (item.hall !== hallName) return false;
+          if (f.status !== '全部' && item.status !== f.status) return false;
+          if (f.owner !== '全部' && item.owner !== f.owner && item.owner !== '都吃') return false;
+          if (f.day !== '全部' && item.day !== f.day) return false;
+          if (f.type !== '全部' && item.type !== f.type) return false;
+          if (f.saleMode !== '全部' && item.saleMode !== f.saleMode) return false;
+          if (f.fandom !== '全部') {
+            const itemFandom = (item.fandom || '').trim() || '未填';
+            if (itemFandom !== f.fandom) return false;
+          }
+          if (f.mustBuyOnly && !(item.priority === '必买' || item.limited)) return false;
+          if (q) {
+            const hay = [item.name, item.booth, item.hall, item.fandom, item.author, item.note, item.type, item.owner, item.priority].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        }).sort((a, b) => String(a.booth || '').localeCompare(String(b.booth || ''), 'zh-CN', { numeric: true }));
+      }
+
+      function renderHallDetail() {
+        const hallName = detailMapState.openHall;
+        const spec = HALL_DETAIL_SPECS[hallName];
+        const svg = document.getElementById('hall-detail-svg');
+        if (!spec || !svg) return;
+
+        const items = getHallDetailScopeItems(hallName);
+        const todoItems = items.filter((i) => i.status === '待买');
+        const todoSum = todoItems.reduce((acc, i) => acc + (Number(i.price) || 0) * Math.max(1, Number(i.qty) || 1), 0);
+
+        document.getElementById('hall-detail-badge').textContent = spec.code;
+        document.getElementById('hall-detail-title').textContent = spec.title;
+        document.getElementById('hall-detail-sub').textContent =
+          `当前筛选命中 ${items.length} 条 · 待买 ${todoItems.length} 条 (${formatYen(todoSum)}) · 滚轮/双指缩放看具体摊位`;
+        document.getElementById('hall-detail-list-title').textContent = `${spec.code}H 摊位清单 (${items.length})`;
+
+        const switcher = document.getElementById('hall-detail-switcher');
+        if (switcher) {
+          switcher.innerHTML = DETAIL_SUPPORTED_HALLS.map((h) => {
+            const s = HALL_DETAIL_SPECS[h];
+            const active = h === hallName;
+            const hasTodo = getHallDetailScopeItems(h).some((it) => it.status === '待买');
+            return `<button type="button" data-switch-hall="${escapeHtml(h)}" class="px-2.5 py-1 rounded-full border font-semibold shrink-0 inline-flex items-center gap-1 transition" style="background: ${active ? 'var(--accent-teal)' : 'var(--bg-page)'}; border-color: ${active ? 'var(--accent-teal)' : 'var(--border)'}; color: ${active ? '#ffffff' : 'var(--text-sub)'};">
+              ${hasTodo && !active ? '<span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-teal);"></span>' : ''}
+              <span>${escapeHtml(s.shortName)}</span>
+            </button>`;
+          }).join('');
+        }
+
+        const outerPath = spec.bevel === 'top-right'
+          ? 'M 60 88 L 990 88 L 1110 210 L 1110 568 L 60 568 Z'
+          : 'M 60 88 L 1110 88 L 1110 446 L 990 568 L 60 568 Z';
+        const innerPath = spec.bevel === 'top-right'
+          ? 'M 72 100 L 982 100 L 1096 216 L 1096 556 L 72 556 Z'
+          : 'M 72 100 L 1096 100 L 1096 440 L 982 556 L 72 556 Z';
+
+        let landmarksSvg = (spec.landmarks || []).map((lm) => {
+          const cx = lm.x + lm.w / 2;
+          const cy = lm.y + lm.h / 2;
+          if (lm.vertical) {
+            return `
+              <rect x="${lm.x}" y="${lm.y}" width="${lm.w}" height="${lm.h}" rx="7" fill="${lm.fill}" stroke="${lm.stroke}" stroke-width="1.2" />
+              <text x="${cx}" y="${cy}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${lm.color}" writing-mode="tb">${escapeHtml(lm.label)}</text>
+            `;
+          }
+          return `
+            <rect x="${lm.x}" y="${lm.y}" width="${lm.w}" height="${lm.h}" rx="7" fill="${lm.fill}" stroke="${lm.stroke}" stroke-width="1.2" />
+            <text x="${cx}" y="${lm.sub ? cy - 5 : cy + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${lm.color}">${escapeHtml(lm.label)}</text>
+            ${lm.sub ? `<text x="${cx}" y="${cy + 13}" text-anchor="middle" font-size="9.5" fill="#64748b">${escapeHtml(lm.sub)}</text>` : ''}
+          `;
+        }).join('');
+
+        let colsSvg = '';
+        Object.entries(spec.cols || {}).forEach(([letter, c]) => {
+          const isUpper = c.side === 'upper';
+          const fillCol = isUpper ? '#e7f4f8' : '#f1f7ea';
+          const strokeCol = isUpper ? '#9cc7d8' : '#b2cfa0';
+          const cx = c.x + c.w / 2;
+          const midCenter = (c.midY1 + c.midY2) / 2 + 4;
+          colsSvg += `
+            <g class="pointer-events-none">
+              <rect x="${c.x}" y="${c.topY}" width="${c.w}" height="${c.midY1 - c.topY}" rx="3" fill="${fillCol}" stroke="${strokeCol}" stroke-width="1.2" />
+              <line x1="${cx}" y1="${c.topY + 2}" x2="${cx}" y2="${c.midY1 - 2}" stroke="${strokeCol}" stroke-width="0.9" stroke-dasharray="2 2" />
+              <rect x="${c.x}" y="${c.midY2}" width="${c.w}" height="${c.botY - c.midY2}" rx="3" fill="${fillCol}" stroke="${strokeCol}" stroke-width="1.2" />
+              <line x1="${cx}" y1="${c.midY2 + 2}" x2="${cx}" y2="${c.botY - 2}" stroke="${strokeCol}" stroke-width="0.9" stroke-dasharray="2 2" />
+              <text x="${cx}" y="${midCenter}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#1e3a5f">${escapeHtml(letter)}</text>
+              <text x="${c.x + c.w - 3}" y="${c.topY + 10}" text-anchor="end" font-size="7" fill="#64748b">01</text>
+              <text x="${c.x + c.w - 3}" y="${c.botY - 4}" text-anchor="end" font-size="7" fill="#64748b">${c.halfNum}</text>
+              <text x="${c.x + 3}" y="${c.topY + 10}" text-anchor="start" font-size="7" fill="#64748b">${c.maxNum}</text>
+            </g>
+          `;
+        });
+
+        let horizSvg = '';
+        Object.entries(spec.horizRows || {}).forEach(([letter, hr]) => {
+          horizSvg += `
+            <g class="pointer-events-none">
+              <rect x="${hr.x}" y="${hr.y}" width="${hr.w}" height="${hr.h}" rx="4" fill="#e7f4f8" stroke="#9cc7d8" stroke-width="1.2" />
+              <line x1="${hr.x + 4}" y1="${hr.y + hr.h / 2}" x2="${hr.x + hr.w - 4}" y2="${hr.y + hr.h / 2}" stroke="#9cc7d8" stroke-width="0.9" stroke-dasharray="2 2" />
+              <text x="${hr.x + hr.w / 2}" y="${hr.y + hr.h / 2 + 4}" text-anchor="middle" font-size="12" font-weight="900" fill="#1e3a5f">${escapeHtml(letter)} 区</text>
+            </g>
+          `;
+        });
+
+        let corpSvg = (spec.corpBlocks || []).map((b) => `
+          <g class="pointer-events-none">
+            <rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="7" fill="#dbeeff" stroke="#7fb3dc" stroke-width="1.4" />
+            <text x="${b.x + b.w / 2}" y="${b.y + b.h / 2 + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="#1e3a5f">${escapeHtml(b.label)}</text>
+          </g>
+        `).join('');
+
+        let creativeSvg = '';
+        if (spec.hasCreativeRight) {
+          let islands = '';
+          for (let col = 0; col < 3; col++) {
+            for (let row = 0; row < 4; row++) {
+              const ix = 740 + col * 82;
+              islands += `<rect x="${ix}" y="${128 + row * 52}" width="64" height="26" rx="3" fill="#fff7ed" stroke="#f59e0b" stroke-width="1.2" />`;
+              islands += `<rect x="${ix}" y="${380 + row * 40}" width="64" height="22" rx="3" fill="#fffbeb" stroke="#fb923c" stroke-width="1.2" />`;
+            }
+          }
+          creativeSvg = `
+            <g class="pointer-events-none">
+              <text x="706" y="185" text-anchor="middle" font-size="11" font-weight="800" fill="#64748b" writing-mode="tb">原创 100%</text>
+              ${islands}
+              <text x="862" y="294" text-anchor="middle" font-size="15" font-weight="900" fill="#d97706" stroke="#ffffff" stroke-width="3" paint-order="stroke">创 摊 一</text>
+              <text x="862" y="482" text-anchor="middle" font-size="14" font-weight="900" fill="#ea580c" stroke="#ffffff" stroke-width="3" paint-order="stroke">原创游戏一</text>
+              <rect x="1008" y="302" width="66" height="24" rx="4" fill="#6ea6cb" />
+              <text x="1041" y="318" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">微风画廊</text>
+              <rect x="1008" y="388" width="66" height="24" rx="4" fill="#6ea6cb" />
+              <text x="1041" y="404" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">微风画廊</text>
+            </g>
+          `;
+        }
+
+        const detailRouteBtn = document.getElementById('btn-detail-route-toggle');
+        const detailRouteLbl = document.getElementById('detail-route-toggle-label');
+        if (detailRouteBtn && detailRouteLbl) {
+          detailRouteBtn.style.background = detailMapState.showRoute ? '#e11d48' : 'var(--bg-page)';
+          detailRouteBtn.style.borderColor = detailMapState.showRoute ? '#e11d48' : 'var(--border)';
+          detailRouteBtn.style.color = detailMapState.showRoute ? '#ffffff' : 'var(--text-sub)';
+          detailRouteLbl.textContent = detailMapState.showRoute ? '关闭路线' : '馆内路线';
+        }
+
+        const displayItems = detailMapState.showRoute
+          ? orderHallBooths(hallName, items.filter((i) => i.status === '待买'), routeState.strategy)
+              .concat(items.filter((i) => i.status !== '待买'))
+          : items;
+        const routeOrderMap = {};
+        if (detailMapState.showRoute) {
+          let stepNum = 1;
+          displayItems.forEach((it) => {
+            if (it.status === '待买') routeOrderMap[it.id] = stepNum++;
+          });
+        }
+
+        const placed = [];
+        const placedById = {};
+        const pinsSvg = displayItems.map((item) => {
+          const pos = resolveHallDetailCoord(hallName, item.booth);
+          let px = pos.x, py = pos.y;
+          for (let tries = 0; tries < 8; tries++) {
+            const clash = placed.find((p) => Math.abs(p.x - px) < 28 && Math.abs(p.y - py) < 16);
+            if (!clash) break;
+            py += (tries % 2 === 0 ? -15 : 15);
+            if (tries >= 4) px += 18;
+          }
+          placed.push({ x: px, y: py });
+          placedById[item.id] = { x: px, y: py };
+
+          const isFocused = detailMapState.focusedItemId === item.id;
+          const isBought = item.status === '已买';
+          const isHot = item.priority === '必买' || item.limited;
+          const fill = isFocused ? '#ed425f' : (isBought ? '#94a3b8' : (isHot ? '#e11d48' : '#007862'));
+          const shortCode = escapeHtml(String(item.booth || '').replace(spec.prefixRe, '').slice(0, 8) || item.booth);
+          const pw = Math.max(30, shortCode.length * 6.8 + 10);
+          const seqNo = routeOrderMap[item.id];
+
+          return `
+            <g class="detail-booth-pin cursor-pointer" data-detail-item-id="${escapeHtml(item.id)}" transform="translate(${px.toFixed(1)}, ${py.toFixed(1)})">
+              ${isFocused ? `<rect x="${(-pw/2 - 4).toFixed(1)}" y="-14" width="${(pw + 8).toFixed(1)}" height="28" rx="14" fill="none" stroke="#ed425f" stroke-width="2.5" stroke-dasharray="4 3" />` : ''}
+              <circle cx="0" cy="11" r="3" fill="${fill}" stroke="#ffffff" stroke-width="1.2" />
+              <rect x="${(-pw/2).toFixed(1)}" y="-10" width="${pw.toFixed(1)}" height="19" rx="9.5" fill="${fill}" stroke="#ffffff" stroke-width="1.6" filter="url(#detailPinShadow)" />
+              <text x="0" y="3" text-anchor="middle" font-size="9.8" font-weight="800" fill="#ffffff">${shortCode}</text>
+              ${seqNo ? `<circle cx="${(-pw/2 - 1).toFixed(1)}" cy="-9" r="7.5" fill="#d97706" stroke="#ffffff" stroke-width="1.5" /><text x="${(-pw/2 - 1).toFixed(1)}" y="-5.6" text-anchor="middle" font-size="8.5" font-weight="900" fill="#ffffff">${seqNo}</text>` : ''}
+            </g>
+          `;
+        }).join('');
+
+        let detailRouteSvg = '';
+        if (detailMapState.showRoute) {
+          const todoSeq = displayItems.filter((i) => i.status === '待买' && placedById[i.id]);
+          if (todoSeq.length >= 2) {
+            const dParts = todoSeq.map((it, idx) => {
+              const p = placedById[it.id];
+              return `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${(p.y + 11).toFixed(1)}`;
+            }).join(' ');
+            detailRouteSvg = `
+              <g id="hall-detail-route-layer" class="pointer-events-none">
+                <path d="${dParts}" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.88" />
+                <path class="route-animated-path" d="${dParts}" fill="none" stroke="#e11d48" stroke-width="2.8" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+              </g>
+            `;
+          }
+        }
+
+        const corridorSvg = !spec.isCorporate ? `
+          <rect x="86" y="340" width="985" height="24" rx="4" fill="#f1f5f9" class="pointer-events-none" />
+          <text x="560" y="356" text-anchor="middle" font-size="10.5" font-weight="600" fill="#94a3b8" letter-spacing="6" class="pointer-events-none">${escapeHtml(spec.shortName)} · 中央横通道</text>
+        ` : '';
+
+        const rightArrowY = spec.bevel === 'top-right' ? 220 : 420;
+        svg.innerHTML = `
+          <defs>
+            <filter id="detailPinShadow" x="-15%" y="-15%" width="130%" height="130%">
+              <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.22" />
+            </filter>
+          </defs>
+          <g id="hall-detail-pan-zoom">
+            <path d="${outerPath}" fill="#f8fcfe" stroke="#5ba4cf" stroke-width="4" stroke-linejoin="round" />
+            <path d="${innerPath}" fill="#ffffff" stroke="#c8e1ef" stroke-width="1.5" />
+
+            <g transform="translate(540, 40)" class="pointer-events-none">
+              <circle cx="0" cy="0" r="21" fill="#ffffff" stroke="#e85d3f" stroke-width="2.5" />
+              <polygon points="0,-12 -10,8 10,8" fill="#e85d3f" />
+              <rect x="28" y="-14" width="104" height="28" rx="6" fill="#4f95c4" />
+              <text x="80" y="4" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">${escapeHtml(spec.topDir)}</text>
+            </g>
+            <g transform="translate(540, 616)" class="pointer-events-none">
+              <circle cx="0" cy="0" r="21" fill="#ffffff" stroke="#e85d3f" stroke-width="2.5" />
+              <polygon points="0,12 -10,-8 10,-8" fill="#e85d3f" />
+              <rect x="28" y="-14" width="104" height="28" rx="6" fill="#4f95c4" />
+              <text x="80" y="4" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">${escapeHtml(spec.botDir)}</text>
+            </g>
+            <g transform="translate(1148, ${rightArrowY})" class="pointer-events-none">
+              <circle cx="0" cy="0" r="19" fill="#ffffff" stroke="#e85d3f" stroke-width="2.5" />
+              <polygon points="11,0 -8,-9 -8,9" fill="#e85d3f" />
+              <text x="0" y="34" text-anchor="middle" font-size="11" font-weight="800" fill="#3b82b6">可前往</text>
+              <text x="0" y="48" text-anchor="middle" font-size="10.5" font-weight="800" fill="#3b82b6">${escapeHtml(spec.rightDir)}</text>
+            </g>
+
+            ${corridorSvg}
+            <g class="pointer-events-none">${landmarksSvg}</g>
+            ${colsSvg}
+            ${horizSvg}
+            ${corpSvg}
+            ${creativeSvg}
+            ${detailRouteSvg}
+            <g id="hall-detail-pins">${pinsSvg}</g>
+          </g>
+        `;
+
+        applyHallDetailTransform();
+
+        const listEl = document.getElementById('hall-detail-list');
+        if (items.length === 0) {
+          listEl.innerHTML = `<div class="py-8 text-center text-xs" style="color: var(--text-muted);">当前筛选下 ${escapeHtml(spec.shortName)} 暂无摊位</div>`;
+        } else {
+          listEl.innerHTML = displayItems.map((item) => {
+            const isBought = item.status === '已买';
+            const isFocused = detailMapState.focusedItemId === item.id;
+            const seqNo = routeOrderMap[item.id];
+            return `
+              <div class="p-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${isBought ? 'opacity-60' : ''}" data-detail-row-id="${escapeHtml(item.id)}" style="background: var(--bg-card); border-color: ${isFocused ? 'var(--accent-rose)' : 'var(--border)'};">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    ${seqNo ? `<span class="w-4 h-4 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center shrink-0" style="background: #d97706;">${seqNo}</span>` : ''}
+                    <span class="px-1.5 py-0.5 rounded text-[11px] font-extrabold text-white shrink-0" style="background: ${isFocused ? 'var(--accent-rose)' : (isBought ? '#94a3b8' : 'var(--accent-teal)')};">${escapeHtml(item.booth)}</span>
+                    <span class="text-xs font-semibold truncate ${isBought ? 'line-through' : ''}">${escapeHtml(item.name)}</span>
+                  </div>
+                  <div class="text-[10px] mt-1 flex items-center gap-2" style="color: var(--text-muted);">
+                    <span>${formatYen((Number(item.price) || 0) * Math.max(1, Number(item.qty) || 1))}</span>
+                    <span>${escapeHtml(item.owner)}</span>
+                    ${item.fandom ? `<span class="truncate">#${escapeHtml(item.fandom)}</span>` : ''}
+                  </div>
+                </div>
+                <button type="button" data-detail-toggle-id="${escapeHtml(item.id)}" class="px-2 py-1 rounded-lg text-[11px] font-medium border shrink-0 transition" style="background: ${isBought ? 'var(--accent-teal-soft)' : 'var(--bg-page)'}; border-color: ${isBought ? 'var(--accent-teal)' : 'var(--border)'}; color: ${isBought ? 'var(--accent-teal)' : 'var(--text-main)'};">
+                  ${isBought ? '已买' : '打卡'}
+                </button>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const pinCard = document.getElementById('hall-detail-pin-card');
+        const focusedItem = items.find((i) => i.id === detailMapState.focusedItemId);
+        if (focusedItem) {
+          pinCard.classList.remove('hidden');
+          document.getElementById('detail-pin-booth').textContent = `${HALL_SHORT[hallName] || spec.code}·${focusedItem.booth}`;
+          document.getElementById('detail-pin-name').textContent = focusedItem.name;
+          document.getElementById('detail-pin-meta').textContent =
+            `${formatYen((Number(focusedItem.price) || 0) * Math.max(1, Number(focusedItem.qty) || 1))} · ${focusedItem.owner} · ${focusedItem.type}${focusedItem.fandom ? ' · #' + focusedItem.fandom : ''}`;
+          const btn = document.getElementById('btn-detail-pin-toggle');
+          const isBought = focusedItem.status === '已买';
+          btn.textContent = isBought ? '已买 ✓' : '标记已买';
+          btn.style.background = isBought ? 'var(--accent-teal-soft)' : 'var(--accent-teal)';
+          btn.style.color = isBought ? 'var(--accent-teal)' : '#ffffff';
+          btn.style.borderColor = 'var(--accent-teal)';
+        } else {
+          pinCard.classList.add('hidden');
+        }
+      }
+
+      function openHallDetailModal(hallName, focusItemId = null) {
+        if (!HALL_DETAIL_SPECS[hallName]) return false;
+        detailMapState.openHall = hallName;
+        detailMapState.focusedItemId = focusItemId;
+        detailMapState.transform = { x: 0, y: 0, scale: 1 };
+        document.getElementById('modal-hall-detail').classList.remove('hidden');
+        renderHallDetail();
+        if (window.lucide) lucide.createIcons();
+        return true;
+      }
+
+      function closeHallDetailModal() {
+        detailMapState.openHall = null;
+        document.getElementById('modal-hall-detail').classList.add('hidden');
+      }
+
+      function initHallDetailPanZoom() {
+        const vp = document.getElementById('hall-detail-viewport');
+        if (!vp) return;
+        let dragging = false;
+        let startX = 0, startY = 0, origX = 0, origY = 0;
+
+        vp.addEventListener('mousedown', (e) => {
+          if (e.target.closest('.detail-booth-pin') || e.target.closest('button')) return;
+          dragging = true;
+          startX = e.clientX; startY = e.clientY;
+          origX = detailMapState.transform.x; origY = detailMapState.transform.y;
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (!dragging) return;
+          const rect = vp.getBoundingClientRect();
+          detailMapState.transform.x = origX + (e.clientX - startX) * (1200 / Math.max(1, rect.width));
+          detailMapState.transform.y = origY + (e.clientY - startY) * (660 / Math.max(1, rect.height));
+          applyHallDetailTransform();
+        });
+        window.addEventListener('mouseup', () => { dragging = false; });
+
+        vp.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.14 : 0.88;
+          detailMapState.transform.scale = Math.max(0.8, Math.min(3.5, detailMapState.transform.scale * factor));
+          applyHallDetailTransform();
+        }, { passive: false });
+
+        let tMode = 'none', tStartX = 0, tStartY = 0, tOrigX = 0, tOrigY = 0;
+        let pStartDist = 0, pStartScale = 1, pOrigX = 0, pOrigY = 0, pMidX = 0, pMidY = 0;
+        const dist = (a, b) => Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+
+        vp.addEventListener('touchstart', (e) => {
+          if (e.target.closest('button')) return;
+          if (e.touches.length === 1) {
+            tMode = 'pan';
+            tStartX = e.touches[0].clientX; tStartY = e.touches[0].clientY;
+            tOrigX = detailMapState.transform.x; tOrigY = detailMapState.transform.y;
+          } else if (e.touches.length === 2) {
+            e.preventDefault();
+            tMode = 'pinch';
+            pStartDist = Math.max(1, dist(e.touches[0], e.touches[1]));
+            pStartScale = detailMapState.transform.scale;
+            pOrigX = detailMapState.transform.x; pOrigY = detailMapState.transform.y;
+            const rect = vp.getBoundingClientRect();
+            pMidX = (((e.touches[0].clientX + e.touches[1].clientX) / 2) - rect.left) * (1200 / Math.max(1, rect.width));
+            pMidY = (((e.touches[0].clientY + e.touches[1].clientY) / 2) - rect.top) * (660 / Math.max(1, rect.height));
+          }
+        }, { passive: false });
+
+        vp.addEventListener('touchmove', (e) => {
+          if (tMode === 'pan' && e.touches.length === 1) {
+            e.preventDefault();
+            const rect = vp.getBoundingClientRect();
+            detailMapState.transform.x = tOrigX + (e.touches[0].clientX - tStartX) * (1200 / Math.max(1, rect.width));
+            detailMapState.transform.y = tOrigY + (e.touches[0].clientY - tStartY) * (660 / Math.max(1, rect.height));
+            applyHallDetailTransform();
+          } else if (tMode === 'pinch' && e.touches.length === 2) {
+            e.preventDefault();
+            const newScale = Math.max(0.8, Math.min(3.5, pStartScale * (dist(e.touches[0], e.touches[1]) / pStartDist)));
+            const ratio = newScale / pStartScale;
+            detailMapState.transform.scale = newScale;
+            detailMapState.transform.x = pMidX - (pMidX - pOrigX) * ratio;
+            detailMapState.transform.y = pMidY - (pMidY - pOrigY) * ratio;
+            applyHallDetailTransform();
+          }
+        }, { passive: false });
+
+        vp.addEventListener('touchend', (e) => {
+          if (e.touches.length === 0) tMode = 'none';
+        });
+      }
+
       // ================= EVENT WIRING =================
       function bindEvents() {
         // Header buttons
@@ -3068,6 +4316,187 @@
           populateCloudForm();
           document.getElementById('modal-cloud').classList.remove('hidden');
         });
+
+        // Route Planner modal & map controls
+        const openRoutePlanner = () => {
+          document.getElementById('modal-route').classList.remove('hidden');
+          renderRouteModal();
+          if (window.lucide) lucide.createIcons();
+        };
+        document.getElementById('btn-open-route').addEventListener('click', openRoutePlanner);
+        document.getElementById('btn-map-route-toggle').addEventListener('click', openRoutePlanner);
+        document.getElementById('btn-close-route').addEventListener('click', () => {
+          document.getElementById('modal-route').classList.add('hidden');
+        });
+        document.getElementById('modal-route').addEventListener('click', (e) => {
+          if (e.target.id === 'modal-route') document.getElementById('modal-route').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.route-owner-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            routeState.owner = btn.dataset.routeOwner;
+            saveRoutePrefs();
+            renderRouteModal();
+            renderOverviewRouteOverlay();
+          });
+        });
+        document.querySelectorAll('.route-day-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            routeState.day = btn.dataset.routeDay;
+            saveRoutePrefs();
+            renderRouteModal();
+            renderOverviewRouteOverlay();
+          });
+        });
+        document.querySelectorAll('.route-strategy-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            routeState.strategy = btn.dataset.routeStrategy;
+            routeState.customOrder = null;
+            saveRoutePrefs();
+            renderRouteModal();
+            renderOverviewRouteOverlay();
+          });
+        });
+        document.getElementById('route-entrance-select').addEventListener('change', (e) => {
+          routeState.entrance = e.target.value;
+          routeState.customOrder = null;
+          saveRoutePrefs();
+          renderRouteModal();
+          renderOverviewRouteOverlay();
+        });
+        document.getElementById('route-todo-only').addEventListener('change', (e) => {
+          routeState.todoOnly = e.target.checked;
+          saveRoutePrefs();
+          renderRouteModal();
+          renderOverviewRouteOverlay();
+        });
+        document.getElementById('route-show-overlay').addEventListener('change', (e) => {
+          routeState.showOnMap = e.target.checked;
+          saveRoutePrefs();
+          renderOverviewRouteOverlay();
+        });
+        document.getElementById('btn-route-reset-order').addEventListener('click', () => {
+          routeState.customOrder = null;
+          saveRoutePrefs();
+          renderRouteModal();
+          renderOverviewRouteOverlay();
+          showToast('已恢复智能顺路排序');
+        });
+        document.getElementById('btn-route-copy-text').addEventListener('click', copyRoutePlanText);
+
+        document.getElementById('route-steps-container').addEventListener('click', async (e) => {
+          const moveBtn = e.target.closest('.route-move-hall');
+          if (moveBtn) {
+            const hall = moveBtn.dataset.hall;
+            const dir = parseInt(moveBtn.dataset.dir, 10);
+            const plan = computeRoutePlan();
+            const order = plan.steps.map((s) => s.hall);
+            const idx = order.indexOf(hall);
+            const targetIdx = idx + dir;
+            if (idx >= 0 && targetIdx >= 0 && targetIdx < order.length) {
+              const tmp = order[idx];
+              order[idx] = order[targetIdx];
+              order[targetIdx] = tmp;
+              routeState.customOrder = order;
+              saveRoutePrefs();
+              renderRouteModal();
+              renderOverviewRouteOverlay();
+            }
+            return;
+          }
+          const openDetailBtn = e.target.closest('.route-open-hall-detail');
+          if (openDetailBtn) {
+            const hall = openDetailBtn.dataset.hall;
+            document.getElementById('modal-route').classList.add('hidden');
+            detailMapState.showRoute = true;
+            openHallDetailModal(hall, null);
+            return;
+          }
+          const locateBtn = e.target.closest('.route-locate-item');
+          if (locateBtn) {
+            const hall = locateBtn.dataset.hall;
+            const id = locateBtn.dataset.id;
+            document.getElementById('modal-route').classList.add('hidden');
+            detailMapState.showRoute = true;
+            openHallDetailModal(hall, id);
+            return;
+          }
+          const toggleBtn = e.target.closest('.route-toggle-item');
+          if (toggleBtn) {
+            const item = state.items.find((i) => i.id === toggleBtn.dataset.id);
+            if (!item) return;
+            item.status = item.status === '已买' ? '待买' : '已买';
+            item.updatedAt = Date.now();
+            await saveItemsToStorage(state.items);
+            renderAll();
+            showToast(`${item.booth} ${item.status === '已买' ? '已打卡 ✓' : '恢复为待买'}`, 'success');
+            return;
+          }
+        });
+
+        document.getElementById('btn-detail-route-toggle').addEventListener('click', () => {
+          detailMapState.showRoute = !detailMapState.showRoute;
+          renderHallDetail();
+        });
+                // Detailed 1.1H Interior Map Modal bindings
+        document.getElementById('btn-close-hall-detail').addEventListener('click', closeHallDetailModal);
+        document.getElementById('hall-detail-switcher').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-switch-hall]');
+          if (!btn) return;
+          openHallDetailModal(btn.dataset.switchHall, null);
+        });
+        document.getElementById('modal-hall-detail').addEventListener('click', (e) => {
+          if (e.target.id === 'modal-hall-detail') closeHallDetailModal();
+        });
+        document.getElementById('btn-detail-zoom-in').addEventListener('click', () => {
+          detailMapState.transform.scale = Math.min(3.5, detailMapState.transform.scale * 1.25);
+          applyHallDetailTransform();
+        });
+        document.getElementById('btn-detail-zoom-out').addEventListener('click', () => {
+          detailMapState.transform.scale = Math.max(0.8, detailMapState.transform.scale * 0.8);
+          applyHallDetailTransform();
+        });
+        document.getElementById('btn-detail-zoom-reset').addEventListener('click', () => {
+          detailMapState.transform = { x: 0, y: 0, scale: 1 };
+          applyHallDetailTransform();
+        });
+        document.getElementById('hall-detail-svg').addEventListener('click', (e) => {
+          const pin = e.target.closest('.detail-booth-pin');
+          if (!pin) return;
+          detailMapState.focusedItemId = pin.dataset.detailItemId;
+          renderHallDetail();
+        });
+        document.getElementById('hall-detail-list').addEventListener('click', async (e) => {
+          const toggleBtn = e.target.closest('[data-detail-toggle-id]');
+          if (toggleBtn) {
+            const item = state.items.find((i) => i.id === toggleBtn.dataset.detailToggleId);
+            if (!item) return;
+            item.status = item.status === '已买' ? '待买' : '已买';
+            item.updatedAt = Date.now();
+            await saveItemsToStorage(state.items);
+            renderAll();
+            renderHallDetail();
+            showToast(`${item.booth} ${item.status === '已买' ? '已打卡 ✓' : '恢复为待买'}`, 'success');
+            return;
+          }
+          const row = e.target.closest('[data-detail-row-id]');
+          if (row) {
+            detailMapState.focusedItemId = row.dataset.detailRowId;
+            renderHallDetail();
+          }
+        });
+        document.getElementById('btn-detail-pin-toggle').addEventListener('click', async () => {
+          const item = state.items.find((i) => i.id === detailMapState.focusedItemId);
+          if (!item) return;
+          item.status = item.status === '已买' ? '待买' : '已买';
+          item.updatedAt = Date.now();
+          await saveItemsToStorage(state.items);
+          renderAll();
+          renderHallDetail();
+          showToast(`${item.booth} ${item.status === '已买' ? '已打卡 ✓' : '恢复为待买'}`, 'success');
+        });
+        initHallDetailPanZoom();
+
         document.getElementById('btn-close-cloud-modal').addEventListener('click', () => {
           document.getElementById('modal-cloud').classList.add('hidden');
         });
@@ -3261,6 +4690,11 @@
             if (!item) return;
             state.selectedItemId = item.id;
             state.selectedHall = item.hall;
+            if (locateBtn && HALL_DETAIL_SPECS[item.hall]) {
+              renderAll();
+              openHallDetailModal(item.hall, item.id);
+              return;
+            }
             if (window.innerWidth < 1024 && locateBtn) {
               switchMobileTab('map');
             }
@@ -3273,6 +4707,10 @@
           const g = e.target.closest('.hall-group');
           if (!g) return;
           const hallName = g.dataset.hall;
+          if (HALL_DETAIL_SPECS[hallName]) {
+            openHallDetailModal(hallName, null);
+            return;
+          }
           if (state.selectedHall === hallName) {
             state.selectedHall = null;
             state.filters.hall = '全部';
