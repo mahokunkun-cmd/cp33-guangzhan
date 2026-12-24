@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg-page: #f6f4f0;
@@ -195,6 +196,11 @@
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-open-ocr" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium border hover:opacity-90 active:scale-[0.98] transition" style="background: var(--accent-teal-soft); border-color: var(--accent-teal); color: var(--accent-teal);" title="上传或粘贴摊宣截图自动识别填表">
+          <i data-lucide="scan-text" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">识图录摊</span>
+        </button>
+
         <button id="btn-open-add" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-white shadow-sm hover:opacity-95 active:scale-[0.98] transition" style="background: var(--accent-rose);">
           <i data-lucide="plus" class="w-4 h-4"></i>
           <span>添加展品</span>
@@ -615,6 +621,49 @@
 
       <form id="item-form" class="flex-1 overflow-y-auto p-4 space-y-3.5 text-sm">
         <input type="hidden" id="field-id" />
+
+        <!-- OCR Screenshot Recognition Bar -->
+        <div id="ocr-scan-bar" class="rounded-xl border p-2.5 space-y-2" style="background: var(--accent-teal-soft); border-color: var(--accent-teal);">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <i data-lucide="scan-text" class="w-4 h-4 shrink-0" style="color: var(--accent-teal);"></i>
+              <span class="text-xs font-semibold truncate" style="color: var(--accent-teal);">截图识图自动填表（支持暗黑小红书/微博截图）</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="btn-ocr-pick-file" class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white shadow-sm hover:opacity-95 transition" style="background: var(--accent-teal);">
+                选图识别
+              </button>
+              <button type="button" id="btn-ocr-from-existing" class="hidden px-2 py-1 rounded-lg text-[11px] font-medium border hover:opacity-90 transition" style="background: #ffffff; border-color: var(--accent-teal); color: var(--accent-teal);">
+                识别已传图
+              </button>
+            </div>
+          </div>
+          <div class="text-[11px] flex items-center justify-between gap-2" style="color: var(--text-sub);">
+            <span>粘贴或选图后，可自动提取摊位号、社团名、开摊时间与原作</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer shrink-0 select-none">
+              <input id="chk-auto-ocr-on-paste" type="checkbox" checked class="rounded accent-[#007862]" />
+              <span>贴图自动识别</span>
+            </label>
+          </div>
+          <input id="input-ocr-file" type="file" accept="image/*" class="hidden" />
+
+          <!-- Progress Row -->
+          <div id="ocr-progress-wrap" class="hidden space-y-1 pt-1">
+            <div class="flex items-center justify-between text-[11px]" style="color: var(--accent-teal);">
+              <span id="ocr-status-text">准备识别…</span>
+              <span id="ocr-progress-pct">0%</span>
+            </div>
+            <div class="h-1.5 w-full rounded-full overflow-hidden bg-white/70">
+              <div id="ocr-progress-bar" class="h-full rounded-full transition-all duration-150" style="width: 0%; background: var(--accent-teal);"></div>
+            </div>
+          </div>
+
+          <!-- Raw OCR Text Collapsible -->
+          <details id="ocr-raw-details" class="hidden text-[11px]">
+            <summary class="cursor-pointer font-medium select-none" style="color: var(--accent-teal);">查看识别原文（方便核对或补全）</summary>
+            <pre id="ocr-raw-text" class="mt-1.5 p-2 rounded-lg bg-white/90 text-[11px] whitespace-pre-wrap break-words max-h-28 overflow-y-auto border font-sans" style="border-color: var(--border); color: var(--text-main);"></pre>
+          </details>
+        </div>
 
         <!-- Layer 1: Quick Entry -->
         <div class="grid grid-cols-2 gap-3">
@@ -1872,6 +1921,9 @@
         document.getElementById('extra-fields-box').classList.toggle('hidden', !hasExtra);
         document.getElementById('extra-fields-chevron').style.transform = hasExtra ? 'rotate(180deg)' : '';
 
+        document.getElementById('ocr-raw-details').classList.add('hidden');
+        document.getElementById('ocr-raw-details').open = false;
+        setOcrProgress('', 0, false);
         modal.classList.remove('hidden');
         setTimeout(() => document.getElementById('field-booth').focus(), 50);
       }
@@ -1884,6 +1936,315 @@
             <button type="button" class="btn-remove-edit-img absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center text-[10px]" data-idx="${idx}">×</button>
           </div>
         `).join('');
+        const btnExisting = document.getElementById('btn-ocr-from-existing');
+        if (btnExisting) btnExisting.classList.toggle('hidden', state.editingImages.length === 0);
+      }
+
+      // ================= LOCAL OCR (TESSERACT.JS + DARK MODE INVERSION) =================
+      let ocrWorkerPromise = null;
+      let ocrBusy = false;
+
+      function setOcrProgress(text, pct, visible = true) {
+        const wrap = document.getElementById('ocr-progress-wrap');
+        if (!wrap) return;
+        wrap.classList.toggle('hidden', !visible);
+        if (visible) {
+          document.getElementById('ocr-status-text').textContent = text;
+          const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+          document.getElementById('ocr-progress-pct').textContent = `${clamped}%`;
+          document.getElementById('ocr-progress-bar').style.width = `${clamped}%`;
+        }
+      }
+
+      function preprocessImageForOCR(imgSrc) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            const targetW = Math.min(1400, Math.max(900, img.width));
+            const scale = targetW / Math.max(1, img.width);
+            const w = Math.round(img.width * scale);
+            const h = Math.round(img.height * scale);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+
+            // Measure luminance in the lower 50% (where Xiaohongshu/Weibo post text usually sits)
+            const startRow = Math.floor(h * 0.5);
+            let lumSum = 0, sampleCount = 0;
+            for (let y = startRow; y < h; y += 2) {
+              for (let x = 0; x < w; x += 2) {
+                const idx = (y * w + x) * 4;
+                lumSum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+                sampleCount++;
+              }
+            }
+            const avgLowerLum = sampleCount > 0 ? lumSum / sampleCount : 200;
+            const isDarkMode = avgLowerLum < 125;
+
+            // Convert to high-contrast grayscale; invert if dark mode so Tesseract gets crisp black-on-white
+            const contrast = 1.45;
+            for (let i = 0; i < d.length; i += 4) {
+              let gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              if (isDarkMode) gray = 255 - gray;
+              gray = (gray - 128) * contrast + 128;
+              if (gray < 0) gray = 0;
+              if (gray > 255) gray = 255;
+              d[i] = d[i + 1] = d[i + 2] = gray;
+            }
+            ctx.putImageData(imgData, 0, 0);
+            resolve({ canvas, isDarkMode });
+          };
+          img.onerror = () => reject(new Error('Image load failed'));
+          img.src = imgSrc;
+        });
+      }
+
+      function parseOcrBoothText(rawText) {
+        const cleaned = String(rawText || '')
+          .replace(/[：]/g, ':')
+          .replace(/[（]/g, '(')
+          .replace(/[）]/g, ')')
+          .replace(/［/g, '[')
+          .replace(/］/g, ']');
+        // Compact version without spaces between Chinese hall prefix and booth code
+        const compact = cleaned.replace(/([北壹贰叁肆伍陆柒捌]|CPB|CPA)\s+([A-Za-z\u4e00-\u9fa5]?\d)/gi, '$1$2');
+
+        const result = {
+          hall: null,
+          booth: '',
+          author: '',
+          openTime: '',
+          day: '',
+          fandom: '',
+          price: null,
+          type: '',
+          saleMode: '',
+          limited: false,
+          name: '',
+          note: ''
+        };
+
+        // 1. Hall & Booth Number
+        const boothPatterns = [
+          /摊位(?:号)?\s*[:【\[\(]?\s*(北厅\s*NH|北厅|NH|壹|贰|叁|肆|伍|陆|柒|捌|CPB|CPA)\s*[-·]?\s*([A-Za-z\u4e00-\u9fa5]?\d{1,3}[A-Za-z]?)/i,
+          /【\s*(北厅\s*NH|北厅|NH|壹|贰|叁|肆|伍|陆|柒|捌|CPB|CPA)\s*[-·]?\s*([A-Za-z\u4e00-\u9fa5]?\d{1,3}[A-Za-z]?)\s*】/i,
+          /(北厅\s*NH|北厅|NH|壹|贰|叁|肆|伍|陆|柒|捌|CPB|CPA)\s*[-·]?\s*([A-Z甲乙丙丁戊己庚辛壬癸]\d{1,3}[A-Z]?)/
+        ];
+        for (const re of boothPatterns) {
+          const m = compact.match(re);
+          if (m) {
+            result.hall = normalizeHall(m[1]);
+            result.booth = m[2].replace(/\s+/g, '').toUpperCase();
+            break;
+          }
+        }
+
+        // 2. Booth / Circle Name -> author
+        const authorMatch = cleaned.match(/(?:摊位名|社团名?|摊主)\s*[:【\[]\s*([^】\]\r\n]{1,28})/);
+        if (authorMatch) {
+          result.author = authorMatch[1].replace(/[】\]\s]+$/, '').trim();
+        }
+
+        // 3. Zone / Special Area -> note
+        const zoneMatch = cleaned.match(/专区\s*[:【\[]\s*([^】\]\r\n]{1,28})/);
+        const noteParts = [];
+        if (zoneMatch) noteParts.push(`专区：${zoneMatch[1].replace(/[】\]\s]+$/, '').trim()}`);
+
+        // 4. Open Time (e.g. "Day1大约9:30左右开" or "开摊时间 10:00")
+        const timePatterns = [
+          /(?:大约|约|预计|开摊|出摊)[^\n\d]{0,8}(\d{1,2}\s*[:点]\s*\d{2})/,
+          /(\d{1,2}\s*:\s*\d{2})\s*(?:左右)?\s*(?:开|出摊|开摊)/
+        ];
+        for (const re of timePatterns) {
+          const m = cleaned.match(re);
+          if (m) {
+            result.openTime = m[1].replace(/\s+/g, '').replace('点', ':');
+            break;
+          }
+        }
+
+        // 5. Day
+        if (/双日|两天|两日|12[\.\-/]26\s*[-~～]\s*27|D1\s*[&+、/]\s*D2/i.test(cleaned)) {
+          result.day = '双日';
+        } else if (/day\s*1|d1|12[\.\-/]26/i.test(cleaned)) {
+          result.day = 'day1';
+        } else if (/day\s*2|d2|12[\.\-/]27/i.test(cleaned)) {
+          result.day = 'day2';
+        }
+
+        // 6. Fandom from hashtags (#银魂 etc.), filtering generic convention hashtags
+        const stopTags = new Set([
+          'cp33', 'cp33摊宣', 'cp33无料', '摊宣', '同人', '同人展', '无料', '谷子',
+          '本子', '漫展', '上海', '上海漫展', 'comicup', 'comicup33', 'cpp',
+          '首发', '场贩', '场取', '打卡', '周边', '二次元', 'oc', '原创', '参展'
+        ]);
+        const hashMatches = Array.from(cleaned.matchAll(/#\s*([^\s#，。,、!！?？]{1,18})/g));
+        for (const hm of hashMatches) {
+          const tag = hm[1].trim();
+          const low = tag.toLowerCase();
+          if (tag && !stopTags.has(low) && !/^cp\d+/i.test(low)) {
+            result.fandom = tag;
+            break;
+          }
+        }
+
+        // 7. Price, Type, SaleMode, Limited
+        const priceMatch = cleaned.match(/(?:¥|￥)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:元|rmb)/i);
+        if (priceMatch) {
+          result.price = Number(priceMatch[1] || priceMatch[2]);
+        }
+        if (/无料/.test(cleaned)) result.type = '无料';
+        else if (/打卡|印章|盖章/.test(cleaned)) result.type = '打卡';
+        else if (/本子|画集|插画集|漫画|小说|合志/.test(cleaned)) result.type = '本子';
+        else if (/吧唧|徽章|立牌|挂件|色纸|亚克力|明信片|贴纸|谷子/.test(cleaned)) result.type = '谷子';
+
+        if (/场取/.test(cleaned)) result.saleMode = '场取';
+        else if (/场贩|仅供现场/.test(cleaned)) result.saleMode = '场贩';
+
+        if (/限量|签绘|限购|余量/.test(cleaned)) result.limited = true;
+
+        // 8. Suggested Item Name
+        const bookTitle = cleaned.match(/《([^》\r\n]{1,30})》/);
+        if (bookTitle) {
+          result.name = `《${bookTitle[1].trim()}》`;
+        } else if (result.author) {
+          result.name = `${result.author} 摊宣`;
+        } else if (result.fandom) {
+          result.name = `${result.fandom} 摊宣`;
+        }
+
+        if (noteParts.length) result.note = noteParts.join(' · ');
+        return result;
+      }
+
+      async function runOcrOnImageSrc(imgSrc) {
+        if (ocrBusy) {
+          showToast('正在识别上一张截图，请稍候…');
+          return;
+        }
+        if (!window.Tesseract) {
+          showToast('OCR 引擎尚未加载完成，请稍后重试或刷新页面', 'error');
+          return;
+        }
+        ocrBusy = true;
+        try {
+          setOcrProgress('正在预处理截图（自动检测暗黑模式）…', 8, true);
+          const { canvas, isDarkMode } = await preprocessImageForOCR(imgSrc);
+
+          if (!ocrWorkerPromise) {
+            setOcrProgress('首次使用：正在加载中文识别引擎（约 10MB，加载后本地缓存）…', 15, true);
+            ocrWorkerPromise = window.Tesseract.createWorker('chi_sim+eng', 1, {
+              logger: (m) => {
+                if (!m) return;
+                if (m.status === 'loading language traineddata' || m.status === 'fetching') {
+                  setOcrProgress('正在下载中文词库（仅首次需要）…', 15 + (m.progress || 0) * 45, true);
+                } else if (m.status === 'initializing api' || m.status === 'initializing tesseract') {
+                  setOcrProgress('正在初始化识别引擎…', 65, true);
+                } else if (m.status === 'recognizing text') {
+                  setOcrProgress(isDarkMode ? '已反色优化，正在识别文字…' : '正在识别截图文字…', 68 + (m.progress || 0) * 30, true);
+                }
+              }
+            }).catch((err) => {
+              ocrWorkerPromise = null;
+              throw err;
+            });
+          } else {
+            setOcrProgress(isDarkMode ? '已反色优化，正在识别文字…' : '正在识别截图文字…', 55, true);
+          }
+
+          const worker = await ocrWorkerPromise;
+          const { data } = await worker.recognize(canvas);
+          const rawText = (data && data.text ? data.text : '').trim();
+
+          setOcrProgress('识别完成', 100, true);
+          setTimeout(() => setOcrProgress('', 0, false), 900);
+
+          const rawBox = document.getElementById('ocr-raw-details');
+          const rawPre = document.getElementById('ocr-raw-text');
+          if (rawText) {
+            rawPre.textContent = rawText;
+            rawBox.classList.remove('hidden');
+          } else {
+            rawBox.classList.add('hidden');
+          }
+
+          const parsed = parseOcrBoothText(rawText);
+          const filledLabels = [];
+
+          if (parsed.hall) {
+            document.getElementById('field-hall').value = parsed.hall;
+            filledLabels.push('馆区');
+          }
+          if (parsed.booth) {
+            document.getElementById('field-booth').value = parsed.booth;
+            filledLabels.push(`摊位 ${parsed.booth}`);
+          }
+          if (parsed.name && !document.getElementById('field-name').value.trim()) {
+            document.getElementById('field-name').value = parsed.name;
+            filledLabels.push('名称');
+          }
+          if (parsed.price !== null && !document.getElementById('field-price').value) {
+            document.getElementById('field-price').value = parsed.price;
+            filledLabels.push(`¥${parsed.price}`);
+          }
+          if (parsed.type) {
+            document.getElementById('field-type').value = parsed.type;
+          }
+          if (parsed.day) {
+            document.getElementById('field-day').value = parsed.day;
+            filledLabels.push(parsed.day);
+          }
+          if (parsed.limited) {
+            document.getElementById('field-limited').checked = true;
+          }
+
+          let touchedExtra = false;
+          if (parsed.author) {
+            document.getElementById('field-author').value = parsed.author;
+            filledLabels.push('社团名');
+            touchedExtra = true;
+          }
+          if (parsed.openTime) {
+            document.getElementById('field-open-time').value = parsed.openTime;
+            filledLabels.push(`开摊 ${parsed.openTime}`);
+            touchedExtra = true;
+          }
+          if (parsed.fandom) {
+            document.getElementById('field-fandom').value = parsed.fandom;
+            filledLabels.push(`原作 ${parsed.fandom}`);
+            touchedExtra = true;
+          }
+          if (parsed.saleMode) {
+            document.getElementById('field-sale-mode').value = parsed.saleMode;
+            touchedExtra = true;
+          }
+          if (parsed.note && !document.getElementById('field-note').value.trim()) {
+            document.getElementById('field-note').value = parsed.note;
+            touchedExtra = true;
+          }
+
+          if (touchedExtra) {
+            document.getElementById('extra-fields-box').classList.remove('hidden');
+            document.getElementById('extra-fields-chevron').style.transform = 'rotate(180deg)';
+          }
+
+          if (filledLabels.length > 0) {
+            showToast(`已自动填充：${filledLabels.join('、')}，请核对后保存`, 'success');
+          } else {
+            showToast('已完成识图但未匹配到明确摊位号，可展开「查看识别原文」核对', 'info');
+          }
+        } catch (err) {
+          setOcrProgress('', 0, false);
+          showToast('识图失败（可能是网络加载词库超时），请稍后重试', 'error');
+        } finally {
+          ocrBusy = false;
+        }
       }
 
       // ================= IMPORT / EXPORT HANDLERS =================
@@ -2344,6 +2705,27 @@
       function bindEvents() {
         // Header buttons
         document.getElementById('btn-open-add').addEventListener('click', () => openItemModal(null));
+        document.getElementById('btn-open-ocr').addEventListener('click', () => {
+          openItemModal(null);
+          document.getElementById('input-ocr-file').click();
+        });
+        document.getElementById('btn-ocr-pick-file').addEventListener('click', () => {
+          document.getElementById('input-ocr-file').click();
+        });
+        document.getElementById('btn-ocr-from-existing').addEventListener('click', () => {
+          if (state.editingImages.length > 0) {
+            runOcrOnImageSrc(state.editingImages[state.editingImages.length - 1]);
+          }
+        });
+        document.getElementById('input-ocr-file').addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          const dataUrl = await compressImageFile(file);
+          state.editingImages.push(dataUrl);
+          renderEditingImagePreviews();
+          await runOcrOnImageSrc(dataUrl);
+        });
         document.getElementById('btn-open-io').addEventListener('click', () => {
           document.getElementById('modal-io').classList.remove('hidden');
         });
@@ -2599,7 +2981,15 @@
               return;
             }
             const count = await appendModalImageFiles(files);
-            if (count > 0) showToast(`已粘贴 ${count} 张图片`, 'success');
+            if (count > 0) {
+              const autoOcr = document.getElementById('chk-auto-ocr-on-paste')?.checked;
+              if (autoOcr && state.editingImages.length > 0) {
+                showToast(`已粘贴 ${count} 张图片，开始自动识图…`);
+                await runOcrOnImageSrc(state.editingImages[state.editingImages.length - 1]);
+              } else {
+                showToast(`已粘贴 ${count} 张图片`, 'success');
+              }
+            }
           } catch (err) {
             modalPasteZone.focus();
             showToast('请直接按 Ctrl+V / ⌘+V 粘贴图片');
@@ -2631,7 +3021,15 @@
           if (itemModalOpen) {
             e.preventDefault();
             const count = await appendModalImageFiles(imgFiles);
-            if (count > 0) showToast(`已粘贴 ${count} 张图片`, 'success');
+            if (count > 0) {
+              const autoOcr = document.getElementById('chk-auto-ocr-on-paste')?.checked;
+              if (autoOcr && state.editingImages.length > 0) {
+                showToast(`已粘贴 ${count} 张图片，开始自动识图…`);
+                await runOcrOnImageSrc(state.editingImages[state.editingImages.length - 1]);
+              } else {
+                showToast(`已粘贴 ${count} 张图片`, 'success');
+              }
+            }
             return;
           }
 
