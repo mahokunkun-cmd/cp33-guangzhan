@@ -3274,52 +3274,155 @@
         return { minutes: mins, desc: `从${ent.shortLabel}步行 · 约 ${mins} 分钟` };
       }
 
+      function normalizeBoothKey(hallName, boothStr) {
+        const spec = HALL_DETAIL_SPECS[hallName];
+        const raw = String(boothStr || '').trim().toUpperCase();
+        return spec ? (raw.replace(spec.prefixRe, '').replace(/\s+/g, '') || raw) : raw;
+      }
+
+      function getHallWalkways(hallName) {
+        const spec = HALL_DETAIL_SPECS[hallName];
+        if (!spec || spec.isCorporate || !spec.cols || Object.keys(spec.cols).length === 0) {
+          return [116, 352, 548];
+        }
+        const ys = new Set([352]);
+        Object.values(spec.cols).forEach((c) => {
+          ys.add(Math.round(c.topY - 9));
+          ys.add(Math.round((c.midY1 + c.midY2) / 2));
+          ys.add(Math.round(c.botY + 9));
+        });
+        return Array.from(ys).sort((a, b) => a - b);
+      }
+
       function orderHallBooths(hallName, hallItems, strategy) {
         if (!hallItems || hallItems.length <= 1) return (hallItems || []).slice();
-        const withPos = hallItems.map((item) => {
-          const pos = HALL_DETAIL_SPECS[hallName] ? resolveHallDetailCoord(hallName, item.booth) : { x: 600, y: 330 };
-          const isMust = (item.priority === '必买' || item.limited) && item.status === '待买';
-          const openMin = (() => {
-            const m = String(item.openTime || '').match(/(\d{1,2}):(\d{2})/);
-            return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : 9999;
-          })();
-          return { item, x: pos.x, y: pos.y, isMust, openMin };
+        // Group items by unique booth first so items at the same booth stay together
+        const groupMap = new Map();
+        hallItems.forEach((item) => {
+          const bKey = normalizeBoothKey(hallName, item.booth);
+          if (!groupMap.has(bKey)) {
+            const pos = HALL_DETAIL_SPECS[hallName] ? resolveHallDetailCoord(hallName, item.booth) : { x: 600, y: 330, aisleX: 600, colSide: 'other' };
+            groupMap.set(bKey, { bKey, pos, items: [], hasMust: false });
+          }
+          const g = groupMap.get(bKey);
+          g.items.push(item);
+          if ((item.priority === '必买' || item.limited) && item.status === '待买') g.hasMust = true;
         });
 
-        const runSweep = (pool, startX, startY) => {
-          const remaining = pool.slice();
-          const ordered = [];
-          let cx = startX, cy = startY;
-          while (remaining.length) {
-            let bestIdx = 0;
-            let bestScore = Infinity;
-            for (let i = 0; i < remaining.length; i++) {
-              const p = remaining[i];
-              const dist = Math.hypot((p.x - cx) * 1.18, p.y - cy);
-              const timeBias = strategy === 'mustBuyFirst' && p.openMin < 9999 ? (p.openMin - 540) * 0.4 : 0;
-              const score = dist + Math.max(0, timeBias);
-              if (score < bestScore) {
-                bestScore = score;
-                bestIdx = i;
-              }
+        const groups = Array.from(groupMap.values());
+        // Group booths into real walking aisles (aisleX bucket + upper/lower section)
+        const aisleBuckets = new Map();
+        groups.forEach((g) => {
+          const aX = Math.round((g.pos.aisleX ?? g.pos.x) / 10) * 10;
+          const sec = g.pos.colSide === 'upper' ? 'upper' : 'lower';
+          const key = `${sec}:${aX}`;
+          if (!aisleBuckets.has(key)) aisleBuckets.set(key, { key, sec, aX, stops: [], mustCount: 0 });
+          const b = aisleBuckets.get(key);
+          b.stops.push(g);
+          if (g.hasMust) b.mustCount += 1;
+        });
+
+        const sortSectionSerpentine = (buckets, startDirDown) => {
+          if (!buckets.length) return [];
+          // Sort aisles smoothly left-to-right (or starting from must-buy aisle side if mustBuyFirst)
+          buckets.sort((a, b) => a.aX - b.aX);
+          if (strategy === 'mustBuyFirst') {
+            const firstMustIdx = buckets.findIndex((b) => b.mustCount > 0);
+            const lastMustIdx = buckets.length - 1 - buckets.slice().reverse().findIndex((b) => b.mustCount > 0);
+            if (firstMustIdx >= 0 && (buckets.length - 1 - lastMustIdx) < firstMustIdx) {
+              buckets.reverse();
             }
-            const next = remaining.splice(bestIdx, 1)[0];
-            ordered.push(next);
-            cx = next.x;
-            cy = next.y;
           }
-          return ordered;
+          const result = [];
+          let dirDown = startDirDown;
+          buckets.forEach((b) => {
+            b.stops.sort((p, q) => dirDown ? (p.pos.y - q.pos.y) : (q.pos.y - p.pos.y));
+            result.push(...b.stops);
+            dirDown = !dirDown;
+          });
+          return result;
         };
 
+        const lowerBuckets = Array.from(aisleBuckets.values()).filter((b) => b.sec === 'lower');
+        const upperBuckets = Array.from(aisleBuckets.values()).filter((b) => b.sec === 'upper');
+
+        let orderedGroups = [];
         if (strategy === 'mustBuyFirst') {
-          const hot = withPos.filter((p) => p.isMust);
-          const normal = withPos.filter((p) => !p.isMust);
-          const hotOrdered = runSweep(hot, 540, 560);
-          const last = hotOrdered.length ? hotOrdered[hotOrdered.length - 1] : { x: 540, y: 560 };
-          const normalOrdered = runSweep(normal, last.x, last.y);
-          return hotOrdered.concat(normalOrdered).map((p) => p.item);
+          const upperMust = upperBuckets.reduce((s, b) => s + b.mustCount, 0);
+          const lowerMust = lowerBuckets.reduce((s, b) => s + b.mustCount, 0);
+          if (upperMust > lowerMust) {
+            orderedGroups = sortSectionSerpentine(upperBuckets, true).concat(sortSectionSerpentine(lowerBuckets, true));
+          } else {
+            orderedGroups = sortSectionSerpentine(lowerBuckets, true).concat(sortSectionSerpentine(upperBuckets, false));
+          }
+        } else {
+          orderedGroups = sortSectionSerpentine(lowerBuckets, true).concat(sortSectionSerpentine(upperBuckets, false));
         }
-        return runSweep(withPos, 540, 560).map((p) => p.item);
+
+        const flat = [];
+        orderedGroups.forEach((g) => flat.push(...g.items));
+        return flat;
+      }
+
+      function buildOrthogonalAislePath(hallName, stops) {
+        if (!stops || stops.length < 2) return '';
+        const walkways = getHallWalkways(hallName);
+        const pts = [];
+        const pushPt = (x, y) => {
+          const prev = pts[pts.length - 1];
+          if (prev && Math.abs(prev.x - x) < 0.8 && Math.abs(prev.y - y) < 0.8) return;
+          pts.push({ x, y });
+        };
+
+        pushPt(stops[0].aisleX, stops[0].y);
+        for (let i = 0; i < stops.length - 1; i++) {
+          const a = stops[i];
+          const b = stops[i + 1];
+          if (Math.abs(a.aisleX - b.aisleX) < 7) {
+            // Same aisle: walk straight along the aisle
+            pushPt(b.aisleX, b.y);
+          } else {
+            // Different aisles: walk to the nearest clear horizontal walkway around the booth block
+            let bestY = walkways[0];
+            let bestCost = Infinity;
+            walkways.forEach((wy) => {
+              // If both are in upper half, prefer upper walkways (<= 352); if both in lower, prefer lower walkways (>= 352)
+              let penalty = 0;
+              if (a.colSide === 'upper' && b.colSide === 'upper' && wy > 360) penalty = 400;
+              if (a.colSide === 'lower' && b.colSide === 'lower' && wy < 340) penalty = 400;
+              const cost = Math.abs(a.y - wy) + Math.abs(b.y - wy) + penalty;
+              if (cost < bestCost) {
+                bestCost = cost;
+                bestY = wy;
+              }
+            });
+            pushPt(a.aisleX, bestY);
+            pushPt(b.aisleX, bestY);
+            pushPt(b.aisleX, b.y);
+          }
+        }
+
+        // Convert polyline into smooth slightly-rounded corner SVG path
+        if (pts.length < 2) return '';
+        let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+          const d1 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          const d2 = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          const r = Math.min(5, d1 / 2.2, d2 / 2.2);
+          if (r > 1) {
+            const ax = p1.x - ((p1.x - p0.x) / d1) * r;
+            const ay = p1.y - ((p1.y - p0.y) / d1) * r;
+            const bx = p1.x + ((p2.x - p1.x) / d2) * r;
+            const by = p1.y + ((p2.y - p1.y) / d2) * r;
+            d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+          } else {
+            d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+          }
+        }
+        const last = pts[pts.length - 1];
+        d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+        return d;
       }
 
       function computeRoutePlan() {
@@ -3833,7 +3936,7 @@
 
       function resolveHallDetailCoord(hallName, boothStr) {
         const spec = HALL_DETAIL_SPECS[hallName];
-        if (!spec) return { x: 560, y: 340, label: String(boothStr || '?') };
+        if (!spec) return { x: 560, y: 340, aisleX: 560, cellW: 24, cellH: 12, facing: 'center', colSide: 'other', label: String(boothStr || '?') };
         const cleaned = String(boothStr || '').trim().replace(spec.prefixRe, '').toUpperCase();
 
         if (spec.isCorporate) {
@@ -3844,15 +3947,26 @@
             return bm && parseInt(bm[1], 10) === num;
           });
           if (exactBlock) {
-            return { x: exactBlock.x + exactBlock.w / 2, y: exactBlock.y + exactBlock.h / 2, label: cleaned || boothStr };
+            return {
+              x: exactBlock.x + exactBlock.w / 2,
+              y: exactBlock.y + exactBlock.h / 2,
+              aisleX: exactBlock.x + exactBlock.w / 2,
+              cellW: Math.min(38, exactBlock.w - 6),
+              cellH: 13,
+              facing: 'center',
+              colSide: 'corp',
+              label: cleaned || boothStr
+            };
           }
           const clamped = Math.max(1, Math.min(97, num));
           const t = (clamped - 1) / 96;
-          return { x: 890 - t * 610, y: 180 + ((clamped * 37) % 300), label: cleaned || boothStr };
+          const cx = 890 - t * 610;
+          const cy = 180 + ((clamped * 37) % 300);
+          return { x: cx, y: cy, aisleX: cx, cellW: 26, cellH: 12, facing: 'center', colSide: 'corp', label: cleaned || boothStr };
         }
 
         const m = cleaned.match(/([A-Z]|[甲乙丙丁戊己庚辛壬癸游创])\s*0*(\d+)?/);
-        if (!m) return { x: 520, y: 350, label: cleaned || '?' };
+        if (!m) return { x: 520, y: 350, aisleX: 520, cellW: 24, cellH: 11, facing: 'center', colSide: 'other', label: cleaned || '?' };
         const key = m[1];
         const num = m[2] ? parseInt(m[2], 10) : 1;
 
@@ -3861,46 +3975,80 @@
           const colIdx = Math.floor(idx / 28);
           const rowIdx = Math.floor((idx % 28) / 7);
           const subX = (idx % 7) / 6;
-          return { x: 748 + colIdx * 82 + subX * 52, y: 138 + rowIdx * 54, label: cleaned };
+          const cx = 748 + colIdx * 82 + subX * 52;
+          const cy = 141 + rowIdx * 52;
+          return { x: cx, y: cy, aisleX: 740 + colIdx * 82 - 7, cellW: 16, cellH: 10, facing: 'left', colSide: 'upper', label: cleaned };
         }
         if (hallName === '壹 1.1H' && key === '游') {
           const idx = Math.max(0, Math.min(59, num - 1));
           const colIdx = Math.floor(idx / 20);
           const rowIdx = Math.floor((idx % 20) / 5);
           const subX = (idx % 5) / 4;
-          return { x: 748 + colIdx * 82 + subX * 52, y: 388 + rowIdx * 42, label: cleaned };
+          const cx = 748 + colIdx * 82 + subX * 52;
+          const cy = 391 + rowIdx * 40;
+          return { x: cx, y: cy, aisleX: 740 + colIdx * 82 - 7, cellW: 16, cellH: 10, facing: 'left', colSide: 'lower', label: cleaned };
         }
 
         if (spec.horizRows && spec.horizRows[key]) {
           const hr = spec.horizRows[key];
           const clamped = Math.max(1, Math.min(hr.maxNum, num));
           const t = (clamped - 1) / Math.max(1, hr.maxNum - 1);
-          return { x: hr.x + 12 + t * (hr.w - 24), y: hr.y + hr.h / 2, label: cleaned };
+          const cx = hr.x + 12 + t * (hr.w - 24);
+          return { x: cx, y: hr.y + hr.h / 2, aisleX: cx, cellW: 16, cellH: 10, facing: 'center', colSide: 'upper', label: cleaned };
         }
 
         const c = spec.cols && spec.cols[key];
-        if (!c) return { x: 520, y: 350, label: cleaned };
+        if (!c) return { x: 520, y: 350, aisleX: 520, cellW: 22, cellH: 11, facing: 'center', colSide: 'other', label: cleaned };
 
         const clamped = Math.max(1, Math.min(c.maxNum, num));
-        let px, py;
+        const halfW = c.w / 2;
+        const cellW = Math.max(13, halfW - 1.6);
+        const cellH = 9.5;
+        let px, py, aisleX, facing, subHalf;
         if (clamped <= c.halfNum) {
-          px = c.x + c.w - 6;
+          // Right half-column (01 .. halfNum), faces right aisle
+          px = c.x + halfW + halfW / 2;
+          aisleX = c.x + c.w + 5;
+          facing = 'right';
           const t = (clamped - 1) / Math.max(1, c.halfNum - 1);
           if (t < 0.48) {
-            py = c.topY + 8 + (t / 0.48) * (c.midY1 - c.topY - 14);
+            subHalf = 'top';
+            py = c.topY + 7 + (t / 0.48) * (c.midY1 - c.topY - 14);
           } else {
-            py = c.midY2 + 8 + ((t - 0.48) / 0.52) * (c.botY - c.midY2 - 14);
+            subHalf = 'bot';
+            py = c.midY2 + 7 + ((t - 0.48) / 0.52) * (c.botY - c.midY2 - 14);
           }
         } else {
-          px = c.x + 6;
+          // Left half-column (halfNum+1 .. maxNum), faces left aisle
+          px = c.x + halfW / 2;
+          aisleX = c.x - 5;
+          facing = 'left';
           const t = (clamped - c.halfNum - 1) / Math.max(1, c.maxNum - c.halfNum - 1);
           if (t < 0.52) {
-            py = c.botY - 8 - (t / 0.52) * (c.botY - c.midY2 - 14);
+            subHalf = 'bot';
+            py = c.botY - 7 - (t / 0.52) * (c.botY - c.midY2 - 14);
           } else {
-            py = c.midY1 - 8 - ((t - 0.52) / 0.48) * (c.midY1 - c.topY - 14);
+            subHalf = 'top';
+            py = c.midY1 - 7 - ((t - 0.52) / 0.48) * (c.midY1 - c.topY - 14);
           }
         }
-        return { x: px, y: py, label: cleaned };
+        return {
+          x: px,
+          y: py,
+          aisleX,
+          cellW,
+          cellH,
+          facing,
+          colKey: key,
+          colSide: c.side || 'lower',
+          subHalf,
+          colTopY: c.topY,
+          colMidY: (c.midY1 + c.midY2) / 2,
+          colBotY: c.botY,
+          slotMinY: subHalf === 'top' ? c.topY + 5 : c.midY2 + 5,
+          slotMaxY: subHalf === 'top' ? c.midY1 - 5 : c.botY - 5,
+          label: cleaned
+        };
       }
 
       function applyHallDetailTransform() {
@@ -3988,20 +4136,31 @@
         let colsSvg = '';
         Object.entries(spec.cols || {}).forEach(([letter, c]) => {
           const isUpper = c.side === 'upper';
-          const fillCol = isUpper ? '#e7f4f8' : '#f1f7ea';
+          const fillCol = isUpper ? '#edf7fa' : '#f4faee';
           const strokeCol = isUpper ? '#9cc7d8' : '#b2cfa0';
+          const gridCol = isUpper ? '#cce3ec' : '#d5e6c9';
           const cx = c.x + c.w / 2;
-          const midCenter = (c.midY1 + c.midY2) / 2 + 4;
+          const midCenter = (c.midY1 + c.midY2) / 2 + 3.8;
+          // Draw faint horizontal booth-cell grid lines inside top & bottom blocks
+          let gridLines = '';
+          const stepH = 11;
+          for (let gy = c.topY + stepH; gy < c.midY1 - 4; gy += stepH) {
+            gridLines += `<line x1="${c.x + 1}" y1="${gy}" x2="${c.x + c.w - 1}" y2="${gy}" stroke="${gridCol}" stroke-width="0.6" />`;
+          }
+          for (let gy = c.midY2 + stepH; gy < c.botY - 4; gy += stepH) {
+            gridLines += `<line x1="${c.x + 1}" y1="${gy}" x2="${c.x + c.w - 1}" y2="${gy}" stroke="${gridCol}" stroke-width="0.6" />`;
+          }
           colsSvg += `
             <g class="pointer-events-none">
-              <rect x="${c.x}" y="${c.topY}" width="${c.w}" height="${c.midY1 - c.topY}" rx="3" fill="${fillCol}" stroke="${strokeCol}" stroke-width="1.2" />
-              <line x1="${cx}" y1="${c.topY + 2}" x2="${cx}" y2="${c.midY1 - 2}" stroke="${strokeCol}" stroke-width="0.9" stroke-dasharray="2 2" />
-              <rect x="${c.x}" y="${c.midY2}" width="${c.w}" height="${c.botY - c.midY2}" rx="3" fill="${fillCol}" stroke="${strokeCol}" stroke-width="1.2" />
-              <line x1="${cx}" y1="${c.midY2 + 2}" x2="${cx}" y2="${c.botY - 2}" stroke="${strokeCol}" stroke-width="0.9" stroke-dasharray="2 2" />
-              <text x="${cx}" y="${midCenter}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#1e3a5f">${escapeHtml(letter)}</text>
-              <text x="${c.x + c.w - 3}" y="${c.topY + 10}" text-anchor="end" font-size="7" fill="#64748b">01</text>
-              <text x="${c.x + c.w - 3}" y="${c.botY - 4}" text-anchor="end" font-size="7" fill="#64748b">${c.halfNum}</text>
-              <text x="${c.x + 3}" y="${c.topY + 10}" text-anchor="start" font-size="7" fill="#64748b">${c.maxNum}</text>
+              <rect x="${c.x}" y="${c.topY}" width="${c.w}" height="${c.midY1 - c.topY}" rx="2.5" fill="${fillCol}" stroke="${strokeCol}" stroke-width="1.1" />
+              <rect x="${c.x}" y="${c.midY2}" width="${c.w}" height="${c.botY - c.midY2}" rx="2.5" fill="${fillCol}" stroke="${strokeCol}" stroke-width="1.1" />
+              ${gridLines}
+              <line x1="${cx}" y1="${c.topY + 1}" x2="${cx}" y2="${c.midY1 - 1}" stroke="${strokeCol}" stroke-width="0.85" />
+              <line x1="${cx}" y1="${c.midY2 + 1}" x2="${cx}" y2="${c.botY - 1}" stroke="${strokeCol}" stroke-width="0.85" />
+              <text x="${cx}" y="${midCenter}" text-anchor="middle" font-size="11" font-weight="900" fill="#1e3a5f">${escapeHtml(letter)}</text>
+              <text x="${c.x + c.w - 2.5}" y="${c.topY + 7.5}" text-anchor="end" font-size="5.5" fill="#94a3b8">01</text>
+              <text x="${c.x + c.w - 2.5}" y="${c.botY - 2.5}" text-anchor="end" font-size="5.5" fill="#94a3b8">${c.halfNum}</text>
+              <text x="${c.x + 2.5}" y="${c.topY + 7.5}" text-anchor="start" font-size="5.5" fill="#94a3b8">${c.maxNum}</text>
             </g>
           `;
         });
@@ -4069,51 +4228,118 @@
           });
         }
 
-        const placed = [];
-        const placedById = {};
-        const pinsSvg = displayItems.map((item) => {
-          const pos = resolveHallDetailCoord(hallName, item.booth);
-          let px = pos.x, py = pos.y;
-          for (let tries = 0; tries < 8; tries++) {
-            const clash = placed.find((p) => Math.abs(p.x - px) < 28 && Math.abs(p.y - py) < 16);
-            if (!clash) break;
-            py += (tries % 2 === 0 ? -15 : 15);
-            if (tries >= 4) px += 18;
+        // Merge items sharing the same booth into ONE crisp booth cell (no duplicate overlapping pills!)
+        const boothGroups = [];
+        const boothGroupByKey = new Map();
+        displayItems.forEach((item) => {
+          const bKey = normalizeBoothKey(hallName, item.booth);
+          if (!boothGroupByKey.has(bKey)) {
+            const g = { bKey, items: [], pos: resolveHallDetailCoord(hallName, item.booth) };
+            boothGroupByKey.set(bKey, g);
+            boothGroups.push(g);
           }
-          placed.push({ x: px, y: py });
-          placedById[item.id] = { x: px, y: py };
+          boothGroupByKey.get(bKey).items.push(item);
+        });
 
-          const isFocused = detailMapState.focusedItemId === item.id;
-          const isBought = item.status === '已买';
-          const isHot = item.priority === '必买' || item.limited;
-          const fill = isFocused ? '#ed425f' : (isBought ? '#94a3b8' : (isHot ? '#e11d48' : '#007862'));
-          const shortCode = escapeHtml(String(item.booth || '').replace(spec.prefixRe, '').slice(0, 8) || item.booth);
-          const pw = Math.max(30, shortCode.length * 6.8 + 10);
-          const seqNo = routeOrderMap[item.id];
+        // Re-index routeOrderMap by UNIQUE pending booths so booth R46 with 3 items gets 1 step number
+        Object.keys(routeOrderMap).forEach((k) => delete routeOrderMap[k]);
+        const uniqueTodoGroups = [];
+        if (detailMapState.showRoute) {
+          let stepIdx = 1;
+          boothGroups.forEach((g) => {
+            const hasTodo = g.items.some((it) => it.status === '待买');
+            if (hasTodo) {
+              g.seqNo = stepIdx++;
+              g.items.forEach((it) => { if (it.status === '待买') routeOrderMap[it.id] = g.seqNo; });
+              uniqueTodoGroups.push(g);
+            }
+          });
+        }
+
+        // Stack cells strictly vertically within the exact same half-column (never push horizontally into other columns!)
+        const placedByHalfCol = {};
+        const groupPlaced = [];
+        boothGroups.forEach((g) => {
+          const p = g.pos;
+          const halfKey = `${Math.round(p.x)}:${p.subHalf || 'all'}`;
+          if (!placedByHalfCol[halfKey]) placedByHalfCol[halfKey] = [];
+          const colList = placedByHalfCol[halfKey];
+          const cw = p.cellW || 15.5;
+          const ch = p.cellH || 9.5;
+          let py = p.y;
+          const minY = p.slotMinY != null ? p.slotMinY : 108;
+          const maxY = p.slotMaxY != null ? p.slotMaxY : 550;
+          for (let tries = 0; tries < 14; tries++) {
+            const clash = colList.find((oy) => Math.abs(oy - py) < ch + 0.8);
+            if (!clash) break;
+            const step = Math.ceil((tries + 1) / 2) * (ch + 0.9);
+            const cand = tries % 2 === 0 ? (p.y + step) : (p.y - step);
+            py = Math.max(minY, Math.min(maxY, cand));
+          }
+          colList.push(py);
+          g.px = p.x;
+          g.py = py;
+          g.cw = cw;
+          g.ch = ch;
+          g.aisleX = p.aisleX ?? p.x;
+          g.facing = p.facing || 'center';
+          g.colSide = p.colSide || 'lower';
+          groupPlaced.push(g);
+        });
+
+        const pinsSvg = groupPlaced.map((g) => {
+          const isFocused = g.items.some((it) => it.id === detailMapState.focusedItemId);
+          const allBought = g.items.every((it) => it.status === '已买');
+          const hasHot = g.items.some((it) => (it.priority === '必买' || it.limited) && it.status === '待买');
+          const primaryItem = g.items.find((it) => it.id === detailMapState.focusedItemId)
+            || g.items.find((it) => it.status === '待买')
+            || g.items[0];
+          const fill = isFocused ? '#ed425f' : (allBought ? '#94a3b8' : (hasHot ? '#e11d48' : '#007862'));
+
+          // Compact grid-cell label: strip redundant column letter for tight half-columns when range is long, keep ultra crisp
+          const rawShort = String(g.bKey || primaryItem.booth || '').slice(0, 9);
+          let cellText = rawShort;
+          if (g.pos.colKey && rawShort.length > 4) {
+            // e.g. S26-S28 -> 26-28 so it fits cleanly inside the 15.5px cell
+            cellText = rawShort.replace(new RegExp(g.pos.colKey, 'g'), '');
+          }
+          const cw = g.cw;
+          const ch = g.ch;
+          const fontSize = cellText.length <= 3 ? 5.1 : (cellText.length <= 5 ? 4.2 : 3.6);
+          const countBadge = g.items.length > 1
+            ? `<circle cx="${(cw / 2).toFixed(1)}" cy="${(-ch / 2).toFixed(1)}" r="3.4" fill="#1e293b" stroke="#ffffff" stroke-width="0.7" /><text x="${(cw / 2).toFixed(1)}" y="${(-ch / 2 + 1.4).toFixed(1)}" text-anchor="middle" font-size="3.9" font-weight="800" fill="#ffffff">${g.items.length}</text>`
+            : '';
+
+          // Place compact step number on the aisle side of the cell so it never obscures the booth number
+          const seqOffsetX = g.facing === 'left' ? (-cw / 2 - 4.8) : (g.facing === 'right' ? (cw / 2 + 4.8) : (-cw / 2 - 3));
+          const seqBadge = g.seqNo
+            ? `<circle cx="${seqOffsetX.toFixed(1)}" cy="0" r="4.3" fill="#d97706" stroke="#ffffff" stroke-width="0.9" /><text x="${seqOffsetX.toFixed(1)}" y="1.7" text-anchor="middle" font-size="4.8" font-weight="900" fill="#ffffff">${g.seqNo}</text>`
+            : '';
 
           return `
-            <g class="detail-booth-pin cursor-pointer" data-detail-item-id="${escapeHtml(item.id)}" transform="translate(${px.toFixed(1)}, ${py.toFixed(1)})">
-              ${isFocused ? `<rect x="${(-pw/2 - 4).toFixed(1)}" y="-14" width="${(pw + 8).toFixed(1)}" height="28" rx="14" fill="none" stroke="#ed425f" stroke-width="2.5" stroke-dasharray="4 3" />` : ''}
-              <circle cx="0" cy="11" r="3" fill="${fill}" stroke="#ffffff" stroke-width="1.2" />
-              <rect x="${(-pw/2).toFixed(1)}" y="-10" width="${pw.toFixed(1)}" height="19" rx="9.5" fill="${fill}" stroke="#ffffff" stroke-width="1.6" filter="url(#detailPinShadow)" />
-              <text x="0" y="3" text-anchor="middle" font-size="9.8" font-weight="800" fill="#ffffff">${shortCode}</text>
-              ${seqNo ? `<circle cx="${(-pw/2 - 1).toFixed(1)}" cy="-9" r="7.5" fill="#d97706" stroke="#ffffff" stroke-width="1.5" /><text x="${(-pw/2 - 1).toFixed(1)}" y="-5.6" text-anchor="middle" font-size="8.5" font-weight="900" fill="#ffffff">${seqNo}</text>` : ''}
+            <g class="detail-booth-pin cursor-pointer" data-detail-item-id="${escapeHtml(primaryItem.id)}" transform="translate(${g.px.toFixed(1)}, ${g.py.toFixed(1)})">
+              ${isFocused ? `<rect x="${(-cw/2 - 2).toFixed(1)}" y="${(-ch/2 - 2).toFixed(1)}" width="${(cw + 4).toFixed(1)}" height="${(ch + 4).toFixed(1)}" rx="3" fill="none" stroke="#ed425f" stroke-width="1.6" stroke-dasharray="2.5 1.8" />` : ''}
+              <rect x="${(-cw/2).toFixed(1)}" y="${(-ch/2).toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" rx="1.8" fill="${fill}" stroke="#ffffff" stroke-width="0.8" />
+              <text x="0" y="${(fontSize * 0.36).toFixed(1)}" text-anchor="middle" font-size="${fontSize}" font-weight="800" fill="#ffffff">${escapeHtml(cellText)}</text>
+              ${countBadge}
+              ${seqBadge}
             </g>
           `;
         }).join('');
 
         let detailRouteSvg = '';
-        if (detailMapState.showRoute) {
-          const todoSeq = displayItems.filter((i) => i.status === '待买' && placedById[i.id]);
-          if (todoSeq.length >= 2) {
-            const dParts = todoSeq.map((it, idx) => {
-              const p = placedById[it.id];
-              return `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${(p.y + 11).toFixed(1)}`;
-            }).join(' ');
+        if (detailMapState.showRoute && uniqueTodoGroups.length >= 2) {
+          const routeStops = uniqueTodoGroups.map((g) => ({
+            aisleX: g.aisleX,
+            y: g.py,
+            colSide: g.colSide
+          }));
+          const orthoPath = buildOrthogonalAislePath(hallName, routeStops);
+          if (orthoPath) {
             detailRouteSvg = `
               <g id="hall-detail-route-layer" class="pointer-events-none">
-                <path d="${dParts}" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.88" />
-                <path class="route-animated-path" d="${dParts}" fill="none" stroke="#e11d48" stroke-width="2.8" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="${orthoPath}" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.92" />
+                <path class="route-animated-path" d="${orthoPath}" fill="none" stroke="#e11d48" stroke-width="1.8" stroke-dasharray="5 3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#detailRouteArrow)" />
               </g>
             `;
           }
@@ -4130,6 +4356,9 @@
             <filter id="detailPinShadow" x="-15%" y="-15%" width="130%" height="130%">
               <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.22" />
             </filter>
+            <marker id="detailRouteArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e11d48" />
+            </marker>
           </defs>
           <g id="hall-detail-pan-zoom">
             <path d="${outerPath}" fill="#f8fcfe" stroke="#5ba4cf" stroke-width="4" stroke-linejoin="round" />
