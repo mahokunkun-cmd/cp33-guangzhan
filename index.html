@@ -213,6 +213,16 @@
     .route-animated-path {
       animation: routeDashFlow 1.4s linear infinite;
     }
+    @keyframes locPulse {
+      0% { transform: scale(0.9); opacity: 0.7; }
+      70% { transform: scale(1.9); opacity: 0; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .loc-pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: locPulse 2s ease-out infinite;
+    }
   </style>
 </head>
 <body class="overflow-hidden">
@@ -447,8 +457,19 @@
           </span>
         </div>
 
+        <!-- Floating GPS Location Status Pill (Top Left below bar) -->
+        <div id="map-gps-pill" class="hidden absolute top-14 left-3 z-10 max-w-[calc(100%-24px)] px-3 py-1.5 rounded-full shadow-md border flex items-center gap-2 text-xs" style="background: rgba(255,255,255,0.96); border-color: #3b82f6; color: var(--text-main);">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: #2563eb;"></span>
+          <span id="map-gps-pill-text" class="truncate font-medium">正在定位…</span>
+          <button id="btn-gps-route-from-here" type="button" class="px-2 py-0.5 rounded-full text-[11px] font-semibold text-white shrink-0 hover:opacity-90" style="background: #2563eb;">从这排线</button>
+          <button id="btn-gps-stop" type="button" class="text-xs px-1 hover:opacity-70" style="color: var(--text-muted);" title="关闭定位">×</button>
+        </div>
+
         <!-- Zoom Controls (Bottom Right) -->
         <div class="absolute bottom-16 lg:bottom-4 right-3 z-10 flex flex-col gap-1.5">
+          <button id="btn-map-gps" class="w-9 h-9 rounded-lg shadow-sm border flex items-center justify-center hover:opacity-90 transition" style="background: rgba(255,255,255,0.95); border-color: var(--border); color: #2563eb;" title="GPS 定位我的当前位置">
+            <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+          </button>
           <button id="btn-zoom-in" class="w-9 h-9 rounded-lg shadow-sm border flex items-center justify-center hover:opacity-90 transition" style="background: rgba(255,255,255,0.95); border-color: var(--border); color: var(--text-main);" title="放大">
             <i data-lucide="plus" class="w-4 h-4"></i>
           </button>
@@ -685,6 +706,8 @@
               </g>
               <!-- ================= OVERVIEW ROUTE OVERLAY ================= -->
               <g id="map-route-layer" class="pointer-events-none"></g>
+              <!-- ================= USER GPS / ANCHOR LOCATION LAYER ================= -->
+              <g id="map-user-location-layer" class="pointer-events-none"></g>
             </g>
           </svg>
         </div>
@@ -1245,10 +1268,21 @@
           <svg id="hall-detail-svg" viewBox="0 0 1200 660" class="w-full h-full" xmlns="http://www.w3.org/2000/svg"></svg>
 
           <!-- Floating Legend -->
-          <div class="absolute bottom-2.5 left-2.5 px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-3 shadow-sm pointer-events-none" style="background: rgba(255,255,255,0.92); border-color: var(--border); color: var(--text-sub);">
+          <div class="absolute bottom-2.5 left-2.5 px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-2.5 shadow-sm pointer-events-none" style="background: rgba(255,255,255,0.92); border-color: var(--border); color: var(--text-sub);">
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#007862;"></span>待买</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#ed425f;"></span>必买/选中</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#94a3b8;"></span>已买</span>
+          </div>
+
+          <!-- Manual Indoor Anchor ("我在这里") Floating Control (Bottom Right) -->
+          <div class="absolute bottom-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5 max-w-[65%]">
+            <div id="hall-detail-nearby-bar" class="hidden px-2.5 py-1.5 rounded-xl border shadow-md flex flex-wrap items-center gap-1.5 text-[11px]" style="background: rgba(255,255,255,0.96); border-color: #93c5fd; color: var(--text-main);">
+              <!-- Rendered via JS -->
+            </div>
+            <button id="btn-detail-set-anchor" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-md text-xs font-semibold transition hover:opacity-95" style="background: rgba(255,255,255,0.96); border-color: #2563eb; color: #2563eb;" title="在馆内地图手动标记你当前位置">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+              <span id="detail-anchor-btn-label">我在这里</span>
+            </button>
           </div>
 
           <!-- Selected Pin Quick Card -->
@@ -1325,6 +1359,7 @@
               <option value="metro2">2号线国展站 (西侧 4.1/5.1 进)</option>
               <option value="hongqiao">虹桥枢纽 / 东侧 (1.1/8.1 进)</option>
               <option value="north">北广场 / 北厅 NH (2.1/3.1 进)</option>
+              <option value="current">📍 我的当前位置 (GPS / 馆内标点)</option>
             </select>
           </div>
 
@@ -2160,6 +2195,7 @@
           clearBtn.classList.add('hidden');
         }
         renderOverviewRouteOverlay();
+        renderOverviewUserLocation();
       }
 
       function renderHallPopover(filtered) {
@@ -3429,12 +3465,198 @@
 
 
       // ================= DETAILED INTERIOR MAPS FOR ALL 7 HALLS (OFFICIAL CP33 FLOORPLANS) =================
+      const USER_ANCHOR_STORAGE_KEY = 'cp33_user_anchor_v1';
       const detailMapState = {
         openHall: null,
         focusedItemId: null,
         showRoute: false,
+        pickingAnchor: false,
+        userAnchor: null, // { hall, x, y }
+        itemCoordById: {},
         transform: { x: 0, y: 0, scale: 1 }
       };
+      try {
+        const savedAnchor = JSON.parse(localStorage.getItem(USER_ANCHOR_STORAGE_KEY) || 'null');
+        if (savedAnchor && savedAnchor.hall && Number.isFinite(savedAnchor.x) && Number.isFinite(savedAnchor.y)) {
+          detailMapState.userAnchor = savedAnchor;
+        }
+      } catch (e) {}
+
+      function saveUserAnchor() {
+        try {
+          if (detailMapState.userAnchor) localStorage.setItem(USER_ANCHOR_STORAGE_KEY, JSON.stringify(detailMapState.userAnchor));
+          else localStorage.removeItem(USER_ANCHOR_STORAGE_KEY);
+        } catch (e) {}
+      }
+
+      // Shanghai NECC (国家会展中心 中央广场) verified WGS-84 center: 31.1916°N, 121.2974°E
+      const NECC_GPS_CENTER = { lat: 31.1916, lng: 121.2974, svgX: 500, svgY: 445, pxPerMeter: 0.85 };
+      const gpsState = {
+        active: false,
+        watchId: null,
+        lat: null,
+        lng: null,
+        accuracy: null,
+        svgX: null,
+        svgY: null,
+        inVenue: false,
+        distMeters: null,
+        nearestHall: null
+      };
+
+      function projectGpsToVenueSvg(lat, lng) {
+        const metersNorth = (lat - NECC_GPS_CENTER.lat) * 111320;
+        const metersEast = (lng - NECC_GPS_CENTER.lng) * 111320 * Math.cos(NECC_GPS_CENTER.lat * Math.PI / 180);
+        const distMeters = Math.hypot(metersEast, metersNorth);
+        const svgX = NECC_GPS_CENTER.svgX + metersEast * NECC_GPS_CENTER.pxPerMeter;
+        const svgY = NECC_GPS_CENTER.svgY - metersNorth * NECC_GPS_CENTER.pxPerMeter;
+        let nearestHall = null;
+        let minD = Infinity;
+        Object.entries(ROUTE_HALL_HUBS).forEach(([h, hub]) => {
+          const d = Math.hypot(hub.x - svgX, hub.y - svgY);
+          if (d < minD) { minD = d; nearestHall = h; }
+        });
+        return { svgX, svgY, distMeters, inVenue: distMeters <= 900, nearestHall };
+      }
+
+      function renderOverviewUserLocation() {
+        const layer = document.getElementById('map-user-location-layer');
+        const btn = document.getElementById('btn-map-gps');
+        const pill = document.getElementById('map-gps-pill');
+        const pillTxt = document.getElementById('map-gps-pill-text');
+        if (!layer) return;
+
+        if (btn) {
+          btn.style.background = gpsState.active ? '#2563eb' : 'rgba(255,255,255,0.95)';
+          btn.style.color = gpsState.active ? '#ffffff' : '#2563eb';
+          btn.style.borderColor = gpsState.active ? '#2563eb' : 'var(--border)';
+        }
+
+        // Priority 1: Live GPS inside NECC; Priority 2: Manual hall anchor on overview map
+        if (gpsState.active && gpsState.inVenue && gpsState.svgX != null) {
+          const accR = Math.max(14, Math.min(72, (gpsState.accuracy || 20) * NECC_GPS_CENTER.pxPerMeter));
+          layer.innerHTML = `
+            <g transform="translate(${gpsState.svgX.toFixed(1)}, ${gpsState.svgY.toFixed(1)})">
+              <circle cx="0" cy="0" r="${accR.toFixed(1)}" fill="#3b82f6" fill-opacity="0.14" stroke="#3b82f6" stroke-width="1" stroke-opacity="0.35" />
+              <circle class="loc-pulse-ring" cx="0" cy="0" r="14" fill="#3b82f6" />
+              <circle cx="0" cy="0" r="7.5" fill="#2563eb" stroke="#ffffff" stroke-width="2.5" filter="url(#cardShadow)" />
+            </g>
+          `;
+          if (pill && pillTxt) {
+            pill.classList.remove('hidden');
+            pillTxt.textContent = `靠近 ${gpsState.nearestHall || '中央广场'} (±${Math.round(gpsState.accuracy || 20)}m)`;
+          }
+          return;
+        }
+
+        if (detailMapState.userAnchor && ROUTE_HALL_HUBS[detailMapState.userAnchor.hall]) {
+          const hub = ROUTE_HALL_HUBS[detailMapState.userAnchor.hall];
+          layer.innerHTML = `
+            <g transform="translate(${hub.x.toFixed(1)}, ${hub.y.toFixed(1)})">
+              <circle class="loc-pulse-ring" cx="0" cy="0" r="12" fill="#3b82f6" />
+              <circle cx="0" cy="0" r="6.5" fill="#2563eb" stroke="#ffffff" stroke-width="2.2" filter="url(#cardShadow)" />
+            </g>
+          `;
+          if (pill && pillTxt && !gpsState.active) {
+            pill.classList.remove('hidden');
+            pillTxt.textContent = `已标点：${detailMapState.userAnchor.hall}`;
+          }
+          return;
+        }
+
+        layer.innerHTML = '';
+        if (pill && !gpsState.active) {
+          pill.classList.add('hidden');
+        }
+      }
+
+      function stopGpsWatch(silent = false) {
+        if (gpsState.watchId != null && navigator.geolocation) {
+          try { navigator.geolocation.clearWatch(gpsState.watchId); } catch (e) {}
+        }
+        gpsState.active = false;
+        gpsState.watchId = null;
+        gpsState.inVenue = false;
+        renderOverviewUserLocation();
+        if (!silent) showToast('已关闭 GPS 定位');
+      }
+
+      function toggleGpsWatch() {
+        if (gpsState.active) {
+          stopGpsWatch(false);
+          return;
+        }
+        if (!navigator.geolocation) {
+          showToast('当前浏览器不支持 GPS 定位，可在馆内点「我在这里」手动标点', 'error');
+          return;
+        }
+        gpsState.active = true;
+        const pill = document.getElementById('map-gps-pill');
+        const pillTxt = document.getElementById('map-gps-pill-text');
+        if (pill && pillTxt) {
+          pill.classList.remove('hidden');
+          pillTxt.textContent = '正在获取 GPS 位置…';
+        }
+        renderOverviewUserLocation();
+
+        let warnedOutside = false;
+        gpsState.watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            gpsState.lat = pos.coords.latitude;
+            gpsState.lng = pos.coords.longitude;
+            gpsState.accuracy = pos.coords.accuracy;
+            const proj = projectGpsToVenueSvg(gpsState.lat, gpsState.lng);
+            gpsState.svgX = proj.svgX;
+            gpsState.svgY = proj.svgY;
+            gpsState.distMeters = proj.distMeters;
+            gpsState.inVenue = proj.inVenue;
+            gpsState.nearestHall = proj.nearestHall;
+            renderOverviewUserLocation();
+            if (!proj.inVenue && !warnedOutside) {
+              warnedOutside = true;
+              const km = (proj.distMeters / 1000).toFixed(1);
+              if (pillTxt) pillTxt.textContent = `距国展约 ${km}km · 入馆后自动显示蓝点`;
+              showToast(`已获取 GPS（距上海国展约 ${km} km），入馆后蓝点将自动落在四叶草内`, 'info');
+            }
+            if (routeState.entrance === 'current') {
+              renderOverviewRouteOverlay();
+            }
+          },
+          (err) => {
+            stopGpsWatch(true);
+            const msg = err && err.code === 1
+              ? '未授予定位权限，可在馆内使用「我在这里」手动标点'
+              : '室内信号较弱暂未定位到，推荐点馆内「我在这里」手动标点';
+            showToast(msg, 'error');
+          },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 }
+        );
+      }
+
+      function getActiveRouteEntrance(entranceKey) {
+        if (entranceKey === 'current') {
+          if (gpsState.active && gpsState.inVenue && gpsState.svgX != null) {
+            return {
+              label: `我的 GPS 位置（靠近 ${gpsState.nearestHall || '中央广场'}）`,
+              shortLabel: '当前位置',
+              x: gpsState.svgX,
+              y: gpsState.svgY,
+              nearHalls: gpsState.nearestHall ? [gpsState.nearestHall] : []
+            };
+          }
+          if (detailMapState.userAnchor && ROUTE_HALL_HUBS[detailMapState.userAnchor.hall]) {
+            const hub = ROUTE_HALL_HUBS[detailMapState.userAnchor.hall];
+            return {
+              label: `我的位置（${detailMapState.userAnchor.hall}）`,
+              shortLabel: '当前位置',
+              x: hub.x,
+              y: hub.y,
+              nearHalls: [detailMapState.userAnchor.hall]
+            };
+          }
+        }
+        return ROUTE_ENTRANCES[entranceKey] || ROUTE_ENTRANCES.metro2;
+      }
 
       const ROUTE_STORAGE_KEY = 'cp33_route_prefs_v1';
       const routeState = {
@@ -3452,7 +3674,7 @@
         if (savedRoute && typeof savedRoute === 'object') {
           if (['全部', '困困', '井井'].includes(savedRoute.owner)) routeState.owner = savedRoute.owner;
           if (['全部', 'day1', 'day2'].includes(savedRoute.day)) routeState.day = savedRoute.day;
-          if (['metro2', 'hongqiao', 'north'].includes(savedRoute.entrance)) routeState.entrance = savedRoute.entrance;
+          if (['metro2', 'hongqiao', 'north', 'current'].includes(savedRoute.entrance)) routeState.entrance = savedRoute.entrance;
           if (['mustBuyFirst', 'shortest'].includes(savedRoute.strategy)) routeState.strategy = savedRoute.strategy;
           if (typeof savedRoute.todoOnly === 'boolean') routeState.todoOnly = savedRoute.todoOnly;
           if (typeof savedRoute.showOnMap === 'boolean') routeState.showOnMap = savedRoute.showOnMap;
@@ -3496,7 +3718,7 @@
       }
 
       function getEntranceWalkInfo(entranceKey, hallName) {
-        const ent = ROUTE_ENTRANCES[entranceKey] || ROUTE_ENTRANCES.metro2;
+        const ent = getActiveRouteEntrance(entranceKey);
         if (ent.nearHalls.includes(hallName)) return { minutes: 3, desc: `从${ent.shortLabel}直达 · 约 3 分钟` };
         const hub = ROUTE_HALL_HUBS[hallName];
         if (!hub) return { minutes: 5, desc: `从${ent.shortLabel}步行 · 约 5 分钟` };
@@ -3675,11 +3897,10 @@
         });
 
         const activeHalls = Object.keys(byHall).filter((h) => byHall[h].length > 0);
+        const ent = getActiveRouteEntrance(routeState.entrance);
         if (activeHalls.length === 0) {
-          return { steps: [], totalItems: 0, totalMustBuy: 0, totalCost: 0, totalWalkMins: 0, entrance: ROUTE_ENTRANCES[routeState.entrance] };
+          return { steps: [], totalItems: 0, totalMustBuy: 0, totalCost: 0, totalWalkMins: 0, entrance: ent };
         }
-
-        const ent = ROUTE_ENTRANCES[routeState.entrance] || ROUTE_ENTRANCES.metro2;
 
         const smartOrder = (() => {
           const pool = activeHalls.slice();
@@ -4564,13 +4785,24 @@
           `;
         }).join('');
 
+        const hallAnchor = (detailMapState.userAnchor && detailMapState.userAnchor.hall === hallName)
+          ? detailMapState.userAnchor
+          : null;
+
         let detailRouteSvg = '';
-        if (detailMapState.showRoute && uniqueTodoGroups.length >= 2) {
+        if (detailMapState.showRoute && (uniqueTodoGroups.length >= 2 || (hallAnchor && uniqueTodoGroups.length >= 1))) {
           const routeStops = uniqueTodoGroups.map((g) => ({
             aisleX: g.aisleX,
             y: g.py,
             colSide: g.colSide
           }));
+          if (hallAnchor) {
+            routeStops.unshift({
+              aisleX: hallAnchor.x,
+              y: hallAnchor.y,
+              colSide: hallAnchor.y < 352 ? 'upper' : 'lower'
+            });
+          }
           const orthoPath = buildOrthogonalAislePath(hallName, routeStops);
           if (orthoPath) {
             detailRouteSvg = `
@@ -4579,6 +4811,62 @@
                 <path class="route-animated-path" d="${orthoPath}" fill="none" stroke="#e11d48" stroke-width="1.8" stroke-dasharray="5 3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#detailRouteArrow)" />
               </g>
             `;
+          }
+        }
+
+        const userAnchorSvg = hallAnchor ? `
+          <g id="hall-detail-user-anchor" class="pointer-events-none" transform="translate(${hallAnchor.x.toFixed(1)}, ${hallAnchor.y.toFixed(1)})">
+            <circle class="loc-pulse-ring" cx="0" cy="0" r="14" fill="#3b82f6" />
+            <circle cx="0" cy="0" r="6.5" fill="#2563eb" stroke="#ffffff" stroke-width="2" filter="url(#detailPinShadow)" />
+            <rect x="-20" y="-21" width="40" height="13" rx="6.5" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+            <text x="0" y="-12.2" text-anchor="middle" font-size="7.2" font-weight="800" fill="#ffffff">我在这里</text>
+          </g>
+        ` : '';
+
+        // Update "我在这里" button + nearest pending booths bar
+        const anchorBtn = document.getElementById('btn-detail-set-anchor');
+        const anchorBtnLbl = document.getElementById('detail-anchor-btn-label');
+        const nearbyBar = document.getElementById('hall-detail-nearby-bar');
+        const vpEl = document.getElementById('hall-detail-viewport');
+        if (anchorBtn && anchorBtnLbl) {
+          if (detailMapState.pickingAnchor) {
+            anchorBtn.style.background = '#2563eb';
+            anchorBtn.style.color = '#ffffff';
+            anchorBtnLbl.textContent = '点图上位置…';
+            if (vpEl) vpEl.style.cursor = 'crosshair';
+          } else {
+            anchorBtn.style.background = hallAnchor ? '#eff6ff' : 'rgba(255,255,255,0.96)';
+            anchorBtn.style.color = '#2563eb';
+            anchorBtnLbl.textContent = hallAnchor ? '重设位置' : '我在这里';
+            if (vpEl) vpEl.style.cursor = '';
+          }
+        }
+        if (nearbyBar) {
+          if (hallAnchor) {
+            const todoGroupsInHall = groupPlaced.filter((g) => g.items.some((it) => it.status === '待买'));
+            const nearest = todoGroupsInHall
+              .map((g) => ({ g, d: Math.hypot(g.px - hallAnchor.x, g.py - hallAnchor.y) }))
+              .sort((a, b) => a.d - b.d)
+              .slice(0, 3);
+            if (nearest.length > 0) {
+              const chips = nearest.map(({ g }) => {
+                const it = g.items.find((x) => x.status === '待买') || g.items[0];
+                return `<button type="button" data-nearby-item-id="${escapeHtml(it.id)}" class="px-1.5 py-0.5 rounded-md font-bold text-white hover:opacity-90" style="background: ${(it.priority === '必买' || it.limited) ? '#e11d48' : '#007862'};">${escapeHtml(g.bKey)}</button>`;
+              }).join('');
+              nearbyBar.innerHTML = `
+                <span class="font-semibold" style="color:#1d4ed8;">最近待买:</span>
+                ${chips}
+                <button type="button" id="btn-clear-detail-anchor" class="ml-0.5 px-1 text-xs hover:opacity-70" style="color: var(--text-muted);" title="清除位置标点">×</button>
+              `;
+            } else {
+              nearbyBar.innerHTML = `
+                <span style="color:#1d4ed8;">本馆待买已全部完成 ✓</span>
+                <button type="button" id="btn-clear-detail-anchor" class="ml-1 px-1 text-xs hover:opacity-70" style="color: var(--text-muted);" title="清除位置标点">×</button>
+              `;
+            }
+            nearbyBar.classList.remove('hidden');
+          } else {
+            nearbyBar.classList.add('hidden');
           }
         }
 
@@ -4628,6 +4916,7 @@
             ${creativeSvg}
             ${detailRouteSvg}
             <g id="hall-detail-pins">${pinsSvg}</g>
+            ${userAnchorSvg}
           </g>
         `;
 
@@ -4958,7 +5247,80 @@
           detailMapState.transform = { x: 0, y: 0, scale: 1 };
           applyHallDetailTransform();
         });
+        // Overview GPS controls
+        document.getElementById('btn-map-gps').addEventListener('click', toggleGpsWatch);
+        document.getElementById('btn-gps-stop').addEventListener('click', () => {
+          if (gpsState.active) stopGpsWatch(false);
+          else {
+            detailMapState.userAnchor = null;
+            saveUserAnchor();
+            renderOverviewUserLocation();
+            showToast('已清除当前位置标点');
+          }
+        });
+        document.getElementById('btn-gps-route-from-here').addEventListener('click', () => {
+          routeState.entrance = 'current';
+          routeState.customOrder = null;
+          routeState.showOnMap = true;
+          saveRoutePrefs();
+          document.getElementById('modal-route').classList.remove('hidden');
+          renderRouteModal();
+          renderOverviewRouteOverlay();
+          if (window.lucide) lucide.createIcons();
+        });
+
+        // Indoor manual anchor ("我在这里") toggle & placement
+        document.getElementById('btn-detail-set-anchor').addEventListener('click', () => {
+          detailMapState.pickingAnchor = !detailMapState.pickingAnchor;
+          renderHallDetail();
+          if (detailMapState.pickingAnchor) {
+            showToast('请点击馆内地图上你所在的位置', 'info');
+          }
+        });
+
+        document.getElementById('hall-detail-nearby-bar').addEventListener('click', (e) => {
+          if (e.target.closest('#btn-clear-detail-anchor')) {
+            detailMapState.userAnchor = null;
+            detailMapState.pickingAnchor = false;
+            saveUserAnchor();
+            renderHallDetail();
+            renderOverviewUserLocation();
+            showToast('已清除馆内位置标点');
+            return;
+          }
+          const nearBtn = e.target.closest('[data-nearby-item-id]');
+          if (nearBtn) {
+            const id = nearBtn.dataset.nearbyItemId;
+            detailMapState.focusedItemId = id;
+            renderHallDetail();
+            zoomToHallDetailItem(id, 2.5);
+            requestAnimationFrame(() => scrollHallDetailListToFocused(true));
+          }
+        });
+
         document.getElementById('hall-detail-svg').addEventListener('click', (e) => {
+          if (detailMapState.pickingAnchor && detailMapState.openHall) {
+            const svgEl = document.getElementById('hall-detail-svg');
+            const rect = svgEl.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              // Convert client coords -> SVG viewBox (1200x660 with preserveAspectRatio xMidYMid meet) -> inverse pan/zoom
+              const scaleFit = Math.min(rect.width / 1200, rect.height / 660);
+              const padX = (rect.width - 1200 * scaleFit) / 2;
+              const padY = (rect.height - 660 * scaleFit) / 2;
+              const vbX = (e.clientX - rect.left - padX) / scaleFit;
+              const vbY = (e.clientY - rect.top - padY) / scaleFit;
+              const t = detailMapState.transform;
+              const hx = Math.max(76, Math.min(1090, (vbX - t.x) / t.scale));
+              const hy = Math.max(104, Math.min(552, (vbY - t.y) / t.scale));
+              detailMapState.userAnchor = { hall: detailMapState.openHall, x: hx, y: hy };
+              detailMapState.pickingAnchor = false;
+              saveUserAnchor();
+              renderHallDetail();
+              renderOverviewUserLocation();
+              showToast('已标记当前位置，并为你标出最近待买摊位', 'success');
+            }
+            return;
+          }
           const pin = e.target.closest('.detail-booth-pin');
           if (!pin) return;
           detailMapState.focusedItemId = pin.dataset.detailItemId;
