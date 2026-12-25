@@ -1268,7 +1268,7 @@
         <aside class="w-full lg:w-[300px] xl:w-[320px] h-[40%] lg:h-full shrink-0 border-t lg:border-t-0 lg:border-l flex flex-col min-h-0" style="background: var(--bg-page); border-color: var(--border);">
           <div class="px-3 py-2 border-b flex items-center justify-between text-xs font-semibold shrink-0" style="background: var(--bg-card); border-color: var(--border); color: var(--text-sub);">
             <span id="hall-detail-list-title">本馆摊位清单</span>
-            <span class="text-[10px] font-normal" style="color: var(--text-muted);">点击定位摊位</span>
+            <span class="text-[10px] font-normal" style="color: var(--text-muted);">单击选中 · 双击放大定位</span>
           </div>
           <div id="hall-detail-list" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
         </aside>
@@ -1691,7 +1691,7 @@
           reader.onload = (e) => {
             const img = new Image();
             img.onload = () => {
-              const maxDim = 900;
+              const maxDim = 720;
               let w = img.width;
               let h = img.height;
               if (w > maxDim || h > maxDim) {
@@ -1703,7 +1703,7 @@
               canvas.height = h;
               const ctx = canvas.getContext('2d');
               ctx.drawImage(img, 0, 0, w, h);
-              resolve(canvas.toDataURL('image/jpeg', 0.78));
+              resolve(canvas.toDataURL('image/jpeg', 0.68));
             };
             img.onerror = () => resolve(e.target.result);
             img.src = e.target.result;
@@ -1968,12 +1968,18 @@
                   <!-- Home Page Image Preview Strip -->
                   ${imgs.length > 0 ? `
                     <div class="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                      ${imgs.map((src, idx) => `
+                      ${imgs.map((src, idx) => {
+                        const isCloudRef = typeof src === 'string' && src.startsWith('ghimg:');
+                        return `
                         <div class="relative group shrink-0 w-16 h-16 rounded-lg overflow-hidden border" style="border-color: var(--border); background: var(--bg-page);">
-                          <img src="${src}" alt="展品图 ${idx + 1}" class="btn-preview-img w-full h-full object-cover cursor-zoom-in transition group-hover:scale-105" data-id="${escapeHtml(item.id)}" data-idx="${idx}" />
+                          ${isCloudRef
+                            ? `<div class="w-full h-full flex flex-col items-center justify-center gap-0.5 text-[10px]" style="color: var(--text-muted);"><i data-lucide="cloud-download" class="w-4 h-4"></i><span>云端图</span></div>`
+                            : `<img src="${src}" alt="展品图 ${idx + 1}" class="btn-preview-img w-full h-full object-cover cursor-zoom-in transition group-hover:scale-105" data-id="${escapeHtml(item.id)}" data-idx="${idx}" />`
+                          }
                           <button type="button" class="btn-remove-card-img no-print opacity-0 group-hover:opacity-100 focus:opacity-100 absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/65 text-white flex items-center justify-center text-[10px] transition" data-id="${escapeHtml(item.id)}" data-idx="${idx}" title="移除图片">×</button>
                         </div>
-                      `).join('')}
+                      `;
+                      }).join('')}
                       <button type="button" class="btn-quick-upload-img no-print shrink-0 w-16 h-16 rounded-lg border border-dashed flex flex-col items-center justify-center gap-0.5 text-[10px] hover:opacity-80 transition" style="border-color: var(--border-strong); color: var(--text-muted); background: var(--bg-page);" data-id="${escapeHtml(item.id)}" title="继续添加图片">
                         <i data-lucide="image-plus" class="w-4 h-4"></i>
                         <span>加图</span>
@@ -3031,7 +3037,209 @@
         };
       }
 
-      async function githubPushRemote(items, deletedIds, sha) {
+      const CLOUD_UPLOADED_IMGS_KEY = 'cp33_uploaded_img_refs_v1';
+      let uploadedImgRefs = new Set();
+      try {
+        const savedRefs = JSON.parse(localStorage.getItem(CLOUD_UPLOADED_IMGS_KEY) || '[]');
+        if (Array.isArray(savedRefs)) uploadedImgRefs = new Set(savedRefs);
+      } catch (e) {}
+
+      function saveUploadedImgRefs() {
+        try {
+          localStorage.setItem(CLOUD_UPLOADED_IMGS_KEY, JSON.stringify(Array.from(uploadedImgRefs)));
+        } catch (e) {}
+      }
+
+      function computeImageRefPath(dataUrl) {
+        let h1 = 0x811c9dc5;
+        let h2 = 0x01000193;
+        const str = String(dataUrl || '');
+        for (let i = 0; i < str.length; i++) {
+          const ch = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 0x01000193);
+          h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
+        }
+        const hex = ((h1 >>> 0).toString(16).padStart(8, '0')) + ((h2 >>> 0).toString(16).padStart(8, '0'));
+        const isPng = str.startsWith('data:image/png');
+        const ext = isPng ? 'png' : 'jpg';
+        return `images/img_${hex}.${ext}`;
+      }
+
+      function setCloudProgressText(shortText, detailText) {
+        const btnLabel = document.getElementById('cloud-btn-label');
+        const title = document.getElementById('cloud-status-title');
+        if (btnLabel && shortText) btnLabel.textContent = shortText;
+        if (title && detailText) title.textContent = detailText;
+      }
+
+      async function githubUploadSingleImage(imgPath, dataUrl) {
+        const { owner, repo, branch, token } = state.cloudConfig;
+        const commaIdx = dataUrl.indexOf(',');
+        if (commaIdx < 0) return false;
+        const rawBase64 = dataUrl.slice(commaIdx + 1);
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          'X-GitHub-Api-Version': '2022-11-28'
+        };
+        const encodedPath = imgPath.split('/').map(encodeURIComponent).join('/');
+        const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            message: `add ${imgPath}`,
+            content: rawBase64,
+            branch
+          })
+        });
+        // 200/201 = created, 422 = already exists with same hash path (idempotent)
+        if (res.ok || res.status === 422) {
+          uploadedImgRefs.add(imgPath);
+          return true;
+        }
+        return false;
+      }
+
+      async function githubDownloadSingleImage(imgPath) {
+        const { owner, repo, branch, token } = state.cloudConfig;
+        const headers = {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28'
+        };
+        const encodedPath = imgPath.split('/').map(encodeURIComponent).join('/');
+        const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) return null;
+        const data = await res.json();
+        let b64 = (data.content || '').replace(/\s+/g, '');
+        if (!b64 && data.sha) {
+          const blobUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs/${data.sha}`;
+          const blobRes = await fetch(blobUrl, { headers });
+          if (!blobRes.ok) return null;
+          const blobData = await blobRes.json();
+          b64 = (blobData.content || '').replace(/\s+/g, '');
+        }
+        if (!b64) return null;
+        const mime = imgPath.endsWith('.png') ? 'image/png' : 'image/jpeg';
+        uploadedImgRefs.add(imgPath);
+        return `data:${mime};base64,${b64}`;
+      }
+
+      function buildLocalImageLookup(itemsList) {
+        const map = new Map();
+        (itemsList || []).forEach((it) => {
+          (it.images || []).forEach((src) => {
+            if (typeof src === 'string' && src.startsWith('data:image/')) {
+              const p = computeImageRefPath(src);
+              map.set(`ghimg:${p}`, src);
+            }
+          });
+        });
+        return map;
+      }
+
+      async function hydrateCloudImages(items, localLookup) {
+        const missingPaths = new Set();
+        items.forEach((it) => {
+          if (!Array.isArray(it.images)) return;
+          it.images = it.images.map((src) => {
+            if (typeof src === 'string' && src.startsWith('ghimg:')) {
+              const cached = localLookup.get(src);
+              if (cached) {
+                uploadedImgRefs.add(src.slice(6));
+                return cached;
+              }
+              missingPaths.add(src.slice(6));
+            }
+            return src;
+          });
+        });
+
+        const toFetch = Array.from(missingPaths);
+        if (toFetch.length === 0) return 0;
+
+        const fetchedMap = new Map();
+        let done = 0;
+        const batchSize = 3;
+        for (let i = 0; i < toFetch.length; i += batchSize) {
+          const batch = toFetch.slice(i, i + batchSize);
+          setCloudProgressText(`拉图 ${done}/${toFetch.length}…`, `正在按需拉取新增摊宣图 (${done}/${toFetch.length})…`);
+          await Promise.all(batch.map(async (imgPath) => {
+            try {
+              const dataUrl = await githubDownloadSingleImage(imgPath);
+              if (dataUrl) fetchedMap.set(`ghimg:${imgPath}`, dataUrl);
+            } catch (e) {}
+            done += 1;
+          }));
+        }
+        saveUploadedImgRefs();
+
+        let hydratedCount = 0;
+        if (fetchedMap.size > 0) {
+          items.forEach((it) => {
+            if (!Array.isArray(it.images)) return;
+            it.images = it.images.map((src) => {
+              if (typeof src === 'string' && fetchedMap.has(src)) {
+                hydratedCount += 1;
+                return fetchedMap.get(src);
+              }
+              return src;
+            });
+          });
+        }
+        return hydratedCount;
+      }
+
+      async function offloadImagesForCloudPayload(items, remoteKnownRefs) {
+        const toUpload = new Map();
+        items.forEach((it) => {
+          (it.images || []).forEach((src) => {
+            if (typeof src === 'string' && src.startsWith('data:image/')) {
+              const imgPath = computeImageRefPath(src);
+              if (!uploadedImgRefs.has(imgPath) && !(remoteKnownRefs && remoteKnownRefs.has(imgPath))) {
+                toUpload.set(imgPath, src);
+              }
+            }
+          });
+        });
+
+        const entries = Array.from(toUpload.entries());
+        if (entries.length > 0) {
+          let done = 0;
+          const batchSize = 2;
+          for (let i = 0; i < entries.length; i += batchSize) {
+            const batch = entries.slice(i, i + batchSize);
+            setCloudProgressText(`传图 ${done}/${entries.length}…`, `正在独立上传新增摊宣图 (${done}/${entries.length})，旧图不重复传…`);
+            await Promise.all(batch.map(async ([imgPath, dataUrl]) => {
+              try {
+                await githubUploadSingleImage(imgPath, dataUrl);
+              } catch (e) {}
+              done += 1;
+            }));
+          }
+          saveUploadedImgRefs();
+        }
+
+        // Lossless safety: ONLY replace with ghimg: if confirmed uploaded; otherwise keep inline
+        return items.map((it) => {
+          if (!Array.isArray(it.images) || it.images.length === 0) return it;
+          const lightImages = it.images.map((src) => {
+            if (typeof src === 'string' && src.startsWith('data:image/')) {
+              const imgPath = computeImageRefPath(src);
+              if (uploadedImgRefs.has(imgPath) || (remoteKnownRefs && remoteKnownRefs.has(imgPath))) {
+                return `ghimg:${imgPath}`;
+              }
+            }
+            return src;
+          });
+          return { ...it, images: lightImages };
+        });
+      }
+
+      async function githubPushRemote(items, deletedIds, sha, remoteKnownRefs = null) {
         const { owner, repo, branch, path, token } = state.cloudConfig;
         const headers = {
           'Authorization': `Bearer ${token}`,
@@ -3039,14 +3247,16 @@
           'Content-Type': 'application/json',
           'X-GitHub-Api-Version': '2022-11-28'
         };
+        const cloudItems = await offloadImagesForCloudPayload(items, remoteKnownRefs);
+        setCloudProgressText('同步中…', '正在保存轻量清单到 GitHub…');
         const payload = {
-          version: 2,
+          version: 3,
           syncedAt: new Date().toISOString(),
-          items,
+          items: cloudItems,
           deletedIds
         };
         const body = {
-          message: `sync wishlist (${items.length} items)`,
+          message: `sync wishlist (${cloudItems.length} items)`,
           content: utf8ToBase64(JSON.stringify(payload)),
           branch
         };
@@ -3130,23 +3340,43 @@
         state.cloudSyncing = true;
         updateCloudUI();
 
+        const collectRemoteRefs = (remoteItems) => {
+          const refs = new Set();
+          (remoteItems || []).forEach((it) => {
+            (it.images || []).forEach((src) => {
+              if (typeof src === 'string' && src.startsWith('ghimg:')) {
+                const p = src.slice(6);
+                refs.add(p);
+                uploadedImgRefs.add(p);
+              }
+            });
+          });
+          return refs;
+        };
+
         const doSmartMergeAndPush = async () => {
+          const localLookup = buildLocalImageLookup(state.items);
           const remote = await githubFetchRemote();
+          const remoteRefs = collectRemoteRefs(remote.items);
           const merged = mergeCloudData(state.items, state.deletedIds, remote.items, remote.deletedIds);
+          await hydrateCloudImages(merged.items, localLookup);
           state.items = merged.items;
           state.deletedIds = merged.deletedIds;
           saveDeletedIds();
           await saveItemsToStorage(state.items, { skipAutoPush: true });
-          await githubPushRemote(state.items, state.deletedIds, remote.sha);
+          await githubPushRemote(state.items, state.deletedIds, remote.sha, remoteRefs);
         };
 
         try {
           if (mode === 'pull') {
+            const localLookup = buildLocalImageLookup(state.items);
             const remote = await githubFetchRemote();
             if (!remote.exists) {
               if (!silent) showToast('云端还没有数据文件，请先点击「立即同步」上传', 'info');
             } else {
+              collectRemoteRefs(remote.items);
               const merged = mergeCloudData(state.items, state.deletedIds, remote.items, remote.deletedIds);
+              await hydrateCloudImages(merged.items, localLookup);
               state.items = merged.items;
               state.deletedIds = merged.deletedIds;
               saveDeletedIds();
@@ -3157,8 +3387,9 @@
             }
           } else if (mode === 'push') {
             const remote = await githubFetchRemote();
+            const remoteRefs = collectRemoteRefs(remote.items);
             const cleanItems = state.items.filter((i) => !i.isSample);
-            await githubPushRemote(cleanItems, state.deletedIds, remote.sha);
+            await githubPushRemote(cleanItems, state.deletedIds, remote.sha, remoteRefs);
             state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             if (!silent) showToast(`已推送 ${cleanItems.length} 条展品到云端`, 'success');
           } else {
@@ -4286,6 +4517,12 @@
           g.colSide = p.colSide || 'lower';
           groupPlaced.push(g);
         });
+        detailMapState.itemCoordById = {};
+        groupPlaced.forEach((g) => {
+          g.items.forEach((it) => {
+            detailMapState.itemCoordById[it.id] = { x: g.px, y: g.py };
+          });
+        });
 
         const pinsSvg = groupPlaced.map((g) => {
           const isFocused = g.items.some((it) => it.id === detailMapState.focusedItemId);
@@ -4405,7 +4642,7 @@
             const isFocused = detailMapState.focusedItemId === item.id;
             const seqNo = routeOrderMap[item.id];
             return `
-              <div class="p-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${isBought ? 'opacity-60' : ''}" data-detail-row-id="${escapeHtml(item.id)}" style="background: var(--bg-card); border-color: ${isFocused ? 'var(--accent-rose)' : 'var(--border)'};">
+              <div class="p-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${isBought ? 'opacity-60' : ''}" data-detail-row-id="${escapeHtml(item.id)}" style="background: ${isFocused ? '#fff1f2' : 'var(--bg-card)'}; border-color: ${isFocused ? 'var(--accent-rose)' : 'var(--border)'}; box-shadow: ${isFocused ? '0 0 0 1px rgba(237,66,95,0.28)' : 'none'};">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
                     ${seqNo ? `<span class="w-4 h-4 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center shrink-0" style="background: #d97706;">${seqNo}</span>` : ''}
@@ -4445,6 +4682,35 @@
         }
       }
 
+      function scrollHallDetailListToFocused(smooth = true) {
+        if (!detailMapState.focusedItemId) return;
+        const listEl = document.getElementById('hall-detail-list');
+        if (!listEl) return;
+        const target = Array.from(listEl.querySelectorAll('[data-detail-row-id]'))
+          .find((el) => el.dataset.detailRowId === detailMapState.focusedItemId);
+        if (target) {
+          target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+        }
+      }
+
+      function zoomToHallDetailItem(itemId, targetScale = 2.6) {
+        if (!itemId || !detailMapState.openHall) return;
+        let coord = detailMapState.itemCoordById && detailMapState.itemCoordById[itemId];
+        if (!coord) {
+          const item = state.items.find((i) => i.id === itemId);
+          if (!item) return;
+          const pos = resolveHallDetailCoord(detailMapState.openHall, item.booth);
+          coord = { x: pos.x, y: pos.y };
+        }
+        const scale = Math.max(1.4, Math.min(3.4, targetScale));
+        detailMapState.transform = {
+          x: 600 - coord.x * scale,
+          y: 330 - coord.y * scale,
+          scale
+        };
+        applyHallDetailTransform();
+      }
+
       function openHallDetailModal(hallName, focusItemId = null) {
         if (!HALL_DETAIL_SPECS[hallName]) return false;
         detailMapState.openHall = hallName;
@@ -4452,6 +4718,9 @@
         detailMapState.transform = { x: 0, y: 0, scale: 1 };
         document.getElementById('modal-hall-detail').classList.remove('hidden');
         renderHallDetail();
+        if (focusItemId) {
+          requestAnimationFrame(() => scrollHallDetailListToFocused(false));
+        }
         if (window.lucide) lucide.createIcons();
         return true;
       }
@@ -4694,7 +4963,10 @@
           if (!pin) return;
           detailMapState.focusedItemId = pin.dataset.detailItemId;
           renderHallDetail();
+          requestAnimationFrame(() => scrollHallDetailListToFocused(true));
         });
+        let lastDetailRowTapId = null;
+        let lastDetailRowTapTs = 0;
         document.getElementById('hall-detail-list').addEventListener('click', async (e) => {
           const toggleBtn = e.target.closest('[data-detail-toggle-id]');
           if (toggleBtn) {
@@ -4710,8 +4982,18 @@
           }
           const row = e.target.closest('[data-detail-row-id]');
           if (row) {
-            detailMapState.focusedItemId = row.dataset.detailRowId;
+            const rowId = row.dataset.detailRowId;
+            const now = Date.now();
+            const isDoubleTap = (lastDetailRowTapId === rowId && (now - lastDetailRowTapTs) < 420);
+            lastDetailRowTapId = rowId;
+            lastDetailRowTapTs = now;
+            detailMapState.focusedItemId = rowId;
             renderHallDetail();
+            if (isDoubleTap) {
+              zoomToHallDetailItem(rowId, 2.6);
+              lastDetailRowTapId = null;
+              lastDetailRowTapTs = 0;
+            }
           }
         });
         document.getElementById('btn-detail-pin-toggle').addEventListener('click', async () => {
@@ -5433,6 +5715,15 @@
         if (isCloudConfigured() && state.cloudConfig.autoPull) {
           runCloudSync('pull', true);
         }
+        let lastAutoPullTs = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && isCloudConfigured() && state.cloudConfig.autoPull !== false) {
+            if (!state.cloudSyncing && !state.cloudAutoPushPending && (Date.now() - lastAutoPullTs > 25000)) {
+              lastAutoPullTs = Date.now();
+              runCloudSync('pull', true);
+            }
+          }
+        });
       }
 
       window.addEventListener('DOMContentLoaded', init);
